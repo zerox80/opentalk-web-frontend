@@ -267,7 +267,7 @@ toolbar-button-blur-turn-on-tooltip-title = Turn On Background Blur
 toolbar-button-blur-turn-off-tooltip-title = Turn Off Background Blur
 toolbar-button-more-tooltip-title = More Options
 toolbar-button-screen-share-turn-on-tooltip-title = Turn On Screen Share
-toolbar-button-screen-share-turn-off-tooltip-title = Turn Off Screen Share
+toolbar-button-screen-share-turn-off-tooltip-title = Stop screen sharing
 toolbar-button-screen-share-context-title = Share a different screen
 toolbar-button-end-call-tooltip-title = Leave Call
 
@@ -506,6 +506,7 @@ breakout-room-start-button = Start rooms
 breakout-room-start-button-disabled = Insufficient number of participants present in the conference
 breakout-room-insufficient-number-of-participants-warning = At least {$minimumNumberOfParticipants} participants are required to create breakout rooms in current setup.
 breakout-room-underpopulated-rooms-warning = Some rooms have fewer than the minimum participants required (at least {$minimumNumberOfParticipants} per room).
+breakout-room-unassigned-participants-warning = Some participants are not assigned to a room yet.
 
 breakout-room-rooms-created-by-participants = Create {$rooms} Rooms
 breakout-room-assignable-participants-per-rooms = Assign {$participantsPerRoom} participants per room
@@ -550,12 +551,12 @@ fallback-room-title = Meeting room
 secure-connection-button-label = Show security monitor
 secure-connection-title = Security monitor
 secure-connection-message = This connection is encrypted and safe.
-secure-connection-registered-only = Only registered participants
-secure-connection-no-sip = No call-in participants
+secure-connection-no-sip = No call-in participants and room kits
+secure-connection-no-recording = No recording and streaming
 secure-connection-guests = Please note that guests are also present.
 secure-connection-contaminated = Please note that guests, including call-in participants, are present.
 secure-connection-sip = Please note that call-in participants are also present.
-secure-connection-high-security = High security mode is enabled.
+secure-connection-high-security = High security mode is enabled
 
 participant-joined-text = Joined {$joinedTime}
 participant-hand-raise-text = Hand raised {$handUpdated}
@@ -833,6 +834,7 @@ conference-storage-near-limit-warning = Your storage is almost full. This asset 
 conference-storage-full-warning = Storage limit reached. You can still start this action, but it will likely fail to save.
 conference-storage-tooltip-upgradeable-full-storage = Your file storage is full. You cannot start this action. Upgrade your storage in <accountManagementLink>account management</accountManagementLink> to continue.
 conference-storage-tooltip-full-storage = Your file storage is full. You cannot start this action. Please contact your administrator to get more storage.
+more-menu-high-security-tooltip = This feature is not available while high security mode is enabled.
 
 dashboard-close-navbar = Close navigation
 dashboard-open-navbar = Open navigation
