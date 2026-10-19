@@ -437,27 +437,32 @@ const MoreMenu = ({ anchorEl, onClose, open }: ToolbarMenuProps) => {
         : undefined,
   };
 
-  const showSubtitlesItem = {
+  const showHideSubtitlesDisabled = highSecurityEnabled || !subtitlesEnabled;
+
+  const showSubtitlesItem: MenuEntry = {
     label: 'more-menu-show-subtitles',
     icon: <Icon_cc_showIcon />,
     action: () => {
       onClose();
-      if (transcriptionStatus === TranscriptionStatus.Inactive) {
-        //in theory we should never see this notification because the button will be disabled anyways
-        notifications.warning(t('subtitle-notification-not-enabled-warning'));
-      }
       dispatch(showSubtitles());
     },
-    disabled: transcriptionStatus !== TranscriptionStatus.Running,
+    disabled: showHideSubtitlesDisabled,
+    tooltip: highSecurityEnabled
+      ? (children) => withHighSecurityTooltip('more-menu-show-subtitles', children)
+      : undefined,
   };
 
-  const hideSubtitlesItem = {
+  const hideSubtitlesItem: MenuEntry = {
     label: 'more-menu-hide-subtitles',
     icon: <Icon_cc_hideIcon />,
     action: () => {
       onClose();
       dispatch(hideSubtitles());
     },
+    disabled: showHideSubtitlesDisabled,
+    tooltip: highSecurityEnabled
+      ? (children) => withHighSecurityTooltip('more-menu-hide-subtitles', children)
+      : undefined,
   };
 
   const subtitleSettingsItem = {
