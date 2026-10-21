@@ -349,6 +349,39 @@ describe('MoreMenu', () => {
       it('shows a high security tooltip on the disabled start streaming item', async () => {
         await expectHighSecurityTooltip('more-menu-start-streaming');
       });
+
+      it('greys out the show subtitles item', () => {
+        highSecuritySetup();
+        checkMenuItem('more-menu-show-subtitles', { disabled: true });
+      });
+
+      it('shows a high security tooltip on the disabled show subtitles item', async () => {
+        await expectHighSecurityTooltip('more-menu-show-subtitles');
+      });
+
+      it('greys out the hide subtitles item and shows a high security tooltip even when subtitles are on and shown', async () => {
+        // eslint-disable-next-line testing-library/render-result-naming-convention
+        const user = userEvent.setup({ pointerEventsCheck: PointerEventsCheckLevel.Never });
+        const { store } = configureStore({
+          initialState: {
+            ...moderatorState,
+            room: { isOwnedByCurrentUser: true, eventInfo: { e2eEncryption: true } },
+            config: {
+              provider: { accountManagementUrl: 'https://account.opentalk.eu' },
+              enabledModules: { [BackendModules.Transcription]: [TranscriptionFeatures.Transcription] },
+            },
+            transcription: { status: TranscriptionStatus.Running, segments: [], showSubtitles: true },
+          },
+        });
+        renderWithProviders(<MoreMenu anchorEl={document.createElement('div')} onClose={() => vi.fn()} open />, {
+          store,
+          provider: { snackbar: true, mui: true },
+        });
+
+        checkMenuItem('more-menu-hide-subtitles', { disabled: true });
+        await user.hover(screen.getByRole('menuitem', { name: 'more-menu-hide-subtitles' }));
+        expect(await screen.findByRole('tooltip')).toHaveTextContent('more-menu-high-security-tooltip');
+      });
     });
   });
 
@@ -393,6 +426,33 @@ describe('MoreMenu', () => {
             });
             checkMenuItem('more-menu-show-subtitles', { disabled: true });
           });
+          it('shows the hide subtitles option as disabled when subtitles are still shown locally', () => {
+            const { store } = configureStore({
+              initialState: { ...initialState, transcription: { ...initialState.transcription, showSubtitles: true } },
+            });
+            renderWithProviders(<MoreMenu anchorEl={document.createElement('div')} onClose={() => vi.fn()} open />, {
+              store,
+              provider: { mui: true, snackbar: true },
+            });
+            checkMenuItem('more-menu-hide-subtitles', { disabled: true });
+          });
+        });
+        describe('if high security (e2ee) is enabled', () => {
+          it('shows the show subtitles option as disabled even when the transcription service is active', () => {
+            const { store } = configureStore({
+              initialState: {
+                ...userState,
+                room: { isOwnedByCurrentUser: false, eventInfo: { e2eEncryption: true } },
+                transcription: { status: TranscriptionStatus.Running, segments: [], showSubtitles: false },
+                config,
+              },
+            });
+            renderWithProviders(<MoreMenu anchorEl={document.createElement('div')} onClose={() => vi.fn()} open />, {
+              store,
+              provider: { mui: true, snackbar: true },
+            });
+            checkMenuItem('more-menu-show-subtitles', { disabled: true });
+          });
         });
         describe('if the transcription service is active', () => {
           const initialState = {
@@ -407,6 +467,23 @@ describe('MoreMenu', () => {
               provider: { mui: true, snackbar: true },
             });
             checkMenuItem('more-menu-show-subtitles');
+            expect(screen.getByRole('menuitem', { name: 'more-menu-show-subtitles' })).not.toHaveAttribute(
+              'aria-disabled',
+              'true'
+            );
+          });
+          it('shows the subtitles when the show subtitles option is clicked', async () => {
+            // eslint-disable-next-line testing-library/render-result-naming-convention
+            const user = userEvent.setup();
+            const { store } = configureStore({ initialState });
+            renderWithProviders(<MoreMenu anchorEl={document.createElement('div')} onClose={() => vi.fn()} open />, {
+              store,
+              provider: { mui: true, snackbar: true },
+            });
+
+            await user.click(screen.getByRole('menuitem', { name: 'more-menu-show-subtitles' }));
+
+            expect(store.getState().transcription.showSubtitles).toBe(true);
           });
         });
         describe('if the subtitles are shown', () => {
