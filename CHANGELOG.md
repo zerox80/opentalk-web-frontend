@@ -5,6 +5,34 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.10.1] - 2026-10-21
+
+[2.10.1]: https://git.opentalk.dev/opentalk/frontend/web/web-app/-/compare/v2.10.0...v2.10.1
+
+### 🐛 Bug fixes
+
+- (signaling) Keep the participant limit screen visible and survive unknown messages ([!3665](https://git.opentalk.dev/opentalk/frontend/web/web-app/-/merge_requests/3665), [#3551](https://git.opentalk.dev/opentalk/frontend/web/web-app/-/issues/3551))
+- (personal-room) Show only the personal room link when an alias is set ([!3692](https://git.opentalk.dev/opentalk/frontend/web/web-app/-/merge_requests/3692), [#3571](https://git.opentalk.dev/opentalk/frontend/web/web-app/-/issues/3571))
+- (room) Return participants to lobby when meeting closes ([!3680](https://git.opentalk.dev/opentalk/frontend/web/web-app/-/merge_requests/3680), [#3562](https://git.opentalk.dev/opentalk/frontend/web/web-app/-/issues/3562))
+- (notifications) Clear time-limit warnings when meetings end ([!3680](https://git.opentalk.dev/opentalk/frontend/web/web-app/-/merge_requests/3680), [#3583](https://git.opentalk.dev/opentalk/frontend/web/web-app/-/issues/3583))
+- (legal-vote) Cover pseudonymous problem reports ([!3722](https://git.opentalk.dev/opentalk/frontend/web/web-app/-/merge_requests/3722), [#3597](https://git.opentalk.dev/opentalk/frontend/web/web-app/-/issues/3597))
+- (voting) Do not notify about own pseudonymous reported issues ([!3722](https://git.opentalk.dev/opentalk/frontend/web/web-app/-/merge_requests/3722), [#3597](https://git.opentalk.dev/opentalk/frontend/web/web-app/-/issues/3597))
+- (auth) Clear tokens of expired sessions on startup ([!3723](https://git.opentalk.dev/opentalk/frontend/web/web-app/-/merge_requests/3723), [#3598](https://git.opentalk.dev/opentalk/frontend/web/web-app/-/issues/3598))
+- (toolbar) Restore disabled button tooltips ([!3725](https://git.opentalk.dev/opentalk/frontend/web/web-app/-/merge_requests/3725), [#3574](https://git.opentalk.dev/opentalk/frontend/web/web-app/-/issues/3574))
+- Calculate role correctly ([!3689](https://git.opentalk.dev/opentalk/frontend/web/web-app/-/merge_requests/3689), [#3601](https://git.opentalk.dev/opentalk/frontend/web/web-app/-/issues/3601))
+- Logic of displaying enable/show/hide subtitle buttons ([!3724](https://git.opentalk.dev/opentalk/frontend/web/web-app/-/merge_requests/3724), [#3599](https://git.opentalk.dev/opentalk/frontend/web/web-app/-/issues/3599))
+
+### 📦 Dependencies
+
+- (deps) Use patched dompurify ([!3670](https://git.opentalk.dev/opentalk/frontend/web/web-app/-/merge_requests/3670), [#3670](https://git.opentalk.dev/opentalk/frontend/web/web-app/-/issues/3670))
+- (deps) Update chokidar to 4.0.0 ([!3670](https://git.opentalk.dev/opentalk/frontend/web/web-app/-/merge_requests/3670), [#3670](https://git.opentalk.dev/opentalk/frontend/web/web-app/-/issues/3670))
+- (deps) Update `18next-` packages ([!3692](https://git.opentalk.dev/opentalk/frontend/web/web-app/-/merge_requests/3692), [#3568](https://git.opentalk.dev/opentalk/frontend/web/web-app/-/issues/3568))
+- (deps) Update `katex` and `source-map-js` ([!3692](https://git.opentalk.dev/opentalk/frontend/web/web-app/-/merge_requests/3692), [#3563](https://git.opentalk.dev/opentalk/frontend/web/web-app/-/issues/3563))
+
+### ⚙ Miscellaneous
+
+- (vite) Fix vite warning ([!3665](https://git.opentalk.dev/opentalk/frontend/web/web-app/-/merge_requests/3665), [#3556](https://git.opentalk.dev/opentalk/frontend/web/web-app/-/issues/3556))
+
 ## [2.10.0] - 2026-09-23
 
 [2.10.0]: https://git.opentalk.dev/opentalk/frontend/web/web-app/-/compare/v2.9.0...v2.10.0
