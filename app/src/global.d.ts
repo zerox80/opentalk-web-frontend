@@ -10,6 +10,7 @@ export {};
 declare global {
   interface Window {
     config: ConfigState;
+    EXCALIDRAW_ASSET_PATH?: string | string[];
     showReportDialog: (options?: Sentry.ReportDialogOptions | undefined, hub?: Sentry.Hub | undefined) => void;
     webkitAudioContext: typeof AudioContext;
     i18n: i18n;
