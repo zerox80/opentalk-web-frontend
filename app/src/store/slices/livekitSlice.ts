@@ -608,10 +608,11 @@ const startDisableMediaOnCoffeeBreakListener = (startAppListening: StartAppListe
 const startDisableMediaOnWaitingRoomListener = (startAppListening: StartAppListening) =>
   startAppListening({
     actionCreator: enteredWaitingRoom,
-    effect: (_, listenerApi) => {
-      listenerApi.dispatch(changeMedia({ kind: 'audioinput', enabled: false }));
-      listenerApi.dispatch(changeMedia({ kind: 'videoinput', enabled: false }));
-      listenerApi.dispatch(setScreenShareEnabled({ enabled: false }));
+    effect: async (_, listenerApi) => {
+      listenerApi.dispatch(resetSubroomAudioData());
+      // The roomserver drops our LiveKit connection; leave first so it is not handled as a connection loss.
+      await listenerApi.dispatch(disconnectRoom({ isWhisperRoom: false }));
+      listenerApi.dispatch(setLivekitUnavailable(false));
     },
   });
 

@@ -41,7 +41,7 @@ interface AudioButtonProps {
 const AudioButton = ({ localAudioTrack, isLobby = false, audioEnabled, onAudioButtonToggle }: AudioButtonProps) => {
   const { t } = useTranslation();
   const askConsent = useAppSelector(selectNeedRecordingConsent);
-  const isLivekitUnavailable = useAppSelector(selectLivekitUnavailable);
+  const isLivekitUnavailable = useAppSelector(selectLivekitUnavailable) && !isLobby;
   const dispatch = useAppDispatch();
   const room = useMaybeRoomContext();
   const microphoneEnabled = audioEnabled && !isLivekitUnavailable;

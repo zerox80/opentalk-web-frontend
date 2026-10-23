@@ -97,6 +97,23 @@ describe('Audio Button', () => {
     expect(screen.getByTestId('toolbarAudioButton')).toBeDisabled();
   });
 
+  it('Button stays enabled in the lobby if isLivekitUnavailable is true', () => {
+    (useMaybeRoomContext as Mock).mockReturnValue(undefined);
+    const { store } = configureStore({
+      initialState: {
+        livekit: {
+          unavailable: true,
+        },
+      },
+    });
+
+    renderWithProviders(<AudioButton isLobby audioEnabled={false} onAudioButtonToggle={vi.fn()} />, {
+      store,
+      provider: { snackbar: true, mui: true },
+    });
+    expect(screen.getByTestId('toolbarAudioButton')).not.toBeDisabled();
+  });
+
   it('button is disabled and shows expected tooltip when audio is disabled by moderator', () => {
     (useMaybeRoomContext as Mock).mockReturnValue(createMockRoom([]));
     const { store } = configureStore();

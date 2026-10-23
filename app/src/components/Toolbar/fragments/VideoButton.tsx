@@ -30,7 +30,7 @@ const VideoButton = ({ isLobby = false, videoEnabled, onVideoButtonToggle }: Vid
   const { t } = useTranslation();
   const dispatch = useAppDispatch();
   const askConsent = useAppSelector(selectNeedRecordingConsent);
-  const isLivekitUnavailable = useAppSelector(selectLivekitUnavailable);
+  const isLivekitUnavailable = useAppSelector(selectLivekitUnavailable) && !isLobby;
   const isRoomDeleted = useAppSelector(selectIsRoomDeleted);
   const cameraEnabled = (videoEnabled || false) && !isLivekitUnavailable;
   const keyCombination = useHotkeyCombination('hotkey-video-toggle');

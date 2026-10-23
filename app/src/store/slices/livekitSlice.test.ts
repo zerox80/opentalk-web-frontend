@@ -11,6 +11,7 @@ import livekitReducer, {
   clearMediaSettingsBeforeRoomSwitch,
   initialState,
 } from './livekitSlice';
+import { enteredWaitingRoom } from './roomSlice';
 import { timerStarted } from './timerSlice';
 
 vi.mock('../../modules/Media/BackgroundBlur', () => ({
@@ -128,5 +129,57 @@ describe('livekit slice - disable media on coffee break', () => {
     await flushMacrotask();
     expect(audioTrackStop).not.toHaveBeenCalled();
     expect(setMicrophoneEnabled).not.toHaveBeenCalled();
+  });
+});
+
+describe('livekit slice - moved to waiting room', () => {
+  it('disconnects from LiveKit and keeps media available when moved to the waiting room', async () => {
+    const disconnect = vi.fn().mockResolvedValue(undefined);
+    const room = { disconnect } as unknown as typeof initialState.room;
+    const { store } = configureStore({
+      initialState: {
+        livekit: {
+          ...initialState,
+          room,
+          unavailable: true,
+          mediaSettings: { ...initialState.mediaSettings, cameraEnabled: true, microphoneEnabled: true },
+        },
+      },
+    });
+
+    store.dispatch(enteredWaitingRoom());
+
+    await vi.waitFor(() => expect(store.getState().livekit.room).toBeUndefined());
+    expect(disconnect).toHaveBeenCalledTimes(1);
+    expect(store.getState().livekit.unavailable).toBe(false);
+    expect(store.getState().livekit.mediaSettings.cameraEnabled).toBe(false);
+    expect(store.getState().livekit.mediaSettings.microphoneEnabled).toBe(false);
+  });
+
+  it('leaves the whisper room and resets the whisper group when moved to the waiting room', async () => {
+    const disconnect = vi.fn().mockResolvedValue(undefined);
+    const whisperRoom = { disconnect } as unknown as typeof initialState.whisperRoom;
+    const { store } = configureStore({
+      initialState: {
+        livekit: { ...initialState, whisperRoom },
+        subroomAudio: {
+          token: 'whisper-token',
+          whisperId: 'whisper-id',
+          participants: [],
+          isWhisperActive: true,
+        },
+      },
+    });
+
+    store.dispatch(enteredWaitingRoom());
+
+    await vi.waitFor(() => expect(store.getState().livekit.whisperRoom).toBeUndefined());
+    expect(disconnect).toHaveBeenCalledTimes(1);
+    expect(store.getState().subroomAudio).toEqual({
+      token: undefined,
+      whisperId: undefined,
+      participants: [],
+      isWhisperActive: false,
+    });
   });
 });
