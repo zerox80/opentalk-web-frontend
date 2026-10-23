@@ -5,6 +5,21 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.10.2] - 2026-10-23
+
+[2.10.2]: https://git.opentalk.dev/opentalk/frontend/web/web-app/-/compare/v2.10.1...v2.10.2
+
+### 🐛 Bug fixes
+
+- (waiting-room) Keep media controls enabled after moving to waiting room ([!3736](https://git.opentalk.dev/opentalk/frontend/web/web-app/-/merge_requests/3736), [#3611](https://git.opentalk.dev/opentalk/frontend/web/web-app/-/issues/3611))
+- (whiteboard) Isolate font-subsetting workers in production ([!3731](https://git.opentalk.dev/opentalk/frontend/web/web-app/-/merge_requests/3731), [#3552](https://git.opentalk.dev/opentalk/frontend/web/web-app/-/issues/3552))
+- (whiteboard) Set Excalidraw asset path without an inline script ([!3731](https://git.opentalk.dev/opentalk/frontend/web/web-app/-/merge_requests/3731), [#3609](https://git.opentalk.dev/opentalk/frontend/web/web-app/-/issues/3609))
+
+### 📦 Dependencies
+
+- (deps) Update dompurify >= 3.4.17 ([!3736](https://git.opentalk.dev/opentalk/frontend/web/web-app/-/merge_requests/3736), [#3610](https://git.opentalk.dev/opentalk/frontend/web/web-app/-/issues/3610))
+
+
 ## [2.10.1] - 2026-10-21
 
 [2.10.1]: https://git.opentalk.dev/opentalk/frontend/web/web-app/-/compare/v2.10.0...v2.10.1
