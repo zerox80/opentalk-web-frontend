@@ -5,7 +5,9 @@ import { Stack, Theme, styled, useMediaQuery } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
 import { useEffect, useRef, useState } from 'react';
 
-import type { useCinemaViewParticipants } from '../../hooks/useCinemaViewParticipants';
+import type { CinemaViewParticipant, useCinemaViewParticipants } from '../../hooks/useCinemaViewParticipants';
+import { ConnectionIdentifier } from '../../types';
+import { constructConnectionIdentifier } from '../../utils/constructConnectionIdentifier';
 import { THUMB_WIDTH_LG, THUMB_WIDTH_XL } from './constants';
 import SpeakerWindow from './fragments/SpeakerWindow';
 import ThumbsRow from './fragments/ThumbsRow';
@@ -30,11 +32,23 @@ const SpeakerWindowContainer = styled('div')({
 
 type SpeakerViewProps = ReturnType<typeof useCinemaViewParticipants>;
 
-const SpeakerView = (participantsState: SpeakerViewProps) => {
+const getControllerFallbackSpeakerId = (participants: CinemaViewParticipant[]): ConnectionIdentifier | undefined => {
+  const participant = participants.find(({ connections }) => connections.length > 0);
+  if (!participant) {
+    return undefined;
+  }
+  return constructConnectionIdentifier(participant.id, participant.connections[0]);
+};
+
+const SpeakerView = (props: SpeakerViewProps) => {
   const theme: Theme = useTheme();
   const thumbWidth = useMediaQuery(theme.breakpoints.up('xl')) ? THUMB_WIDTH_XL : THUMB_WIDTH_LG;
   const [thumbsPerPage, setThumbsPerPage] = useState(1);
   const [speakerWindowDimensions, setSpeakerWindowDimensions] = useState({ width: 0, height: 0 });
+  const participantsState = {
+    ...props,
+    currentSpeakerId: props.currentSpeakerId ?? getControllerFallbackSpeakerId(props.cinemaViewParticipants),
+  };
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const speakerWindowRef = useRef<HTMLDivElement | null>(null);
