@@ -5,6 +5,7 @@ import { Stack, Theme, styled, useMediaQuery } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
 import { useEffect, useRef, useState } from 'react';
 
+import type { useCinemaViewParticipants } from '../../hooks/useCinemaViewParticipants';
 import { THUMB_WIDTH_LG, THUMB_WIDTH_XL } from './constants';
 import SpeakerWindow from './fragments/SpeakerWindow';
 import ThumbsRow from './fragments/ThumbsRow';
@@ -27,7 +28,9 @@ const SpeakerWindowContainer = styled('div')({
   flexDirection: 'column',
 });
 
-const SpeakerView = () => {
+type SpeakerViewProps = ReturnType<typeof useCinemaViewParticipants>;
+
+const SpeakerView = (participantsState: SpeakerViewProps) => {
   const theme: Theme = useTheme();
   const thumbWidth = useMediaQuery(theme.breakpoints.up('xl')) ? THUMB_WIDTH_XL : THUMB_WIDTH_LG;
   const [thumbsPerPage, setThumbsPerPage] = useState(1);
@@ -73,11 +76,12 @@ const SpeakerView = () => {
     <Container ref={containerRef} data-testid="SpeakerView-Container">
       <SpeakerWindowContainer ref={speakerWindowRef}>
         <SpeakerWindow
+          {...participantsState}
           speakerWindowWidth={speakerWindowDimensions.width}
           speakerWindowHeight={speakerWindowDimensions.height}
         />
       </SpeakerWindowContainer>
-      <ThumbsRow thumbsPerWindow={thumbsPerPage} thumbWidth={thumbWidth} />
+      <ThumbsRow {...participantsState} thumbsPerWindow={thumbsPerPage} thumbWidth={thumbWidth} />
     </Container>
   );
 };

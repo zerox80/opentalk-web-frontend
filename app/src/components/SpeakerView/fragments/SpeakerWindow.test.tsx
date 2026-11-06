@@ -4,6 +4,7 @@
 import { screen } from '@testing-library/react';
 import { PropsWithChildren } from 'react';
 
+import { useCinemaViewParticipants } from '../../../hooks/useCinemaViewParticipants';
 import { renderWithProviders, mockStore, mockedParticipant } from '../../../utils/testUtils';
 import SpeakerWindow from './SpeakerWindow';
 
@@ -24,17 +25,22 @@ vi.mock('../../ParticipantWindow', () => ({
   default: () => <div data-testid="participantWindow"></div>,
 }));
 
+const SpeakerWindowWithParticipants = () => {
+  const participantsState = useCinemaViewParticipants();
+  return <SpeakerWindow {...participantsState} />;
+};
+
 describe('SpeakerWindow', () => {
   it('SpeakerWindow is not rendered with zero participants', () => {
     const { store } = mockStore(0);
-    renderWithProviders(<SpeakerWindow />, { store, provider: { mui: true } });
+    renderWithProviders(<SpeakerWindowWithParticipants />, { store, provider: { mui: true } });
 
     expect(screen.queryByTestId('ParticipantWindow')).not.toBeInTheDocument();
   });
 
   it('SpeakerWindow is rendered with one participant', () => {
     const { store } = mockStore(1);
-    renderWithProviders(<SpeakerWindow />, { store, provider: { mui: true } });
+    renderWithProviders(<SpeakerWindowWithParticipants />, { store, provider: { mui: true } });
 
     expect(screen.getByTestId('participantWindow')).toBeInTheDocument();
   });

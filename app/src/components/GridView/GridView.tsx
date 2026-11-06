@@ -8,9 +8,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { GRID_SIZES, GRID_VIDEO_WIDTHS } from '../../constants';
 import { useAppSelector } from '../../hooks';
-import { CinemaViewParticipant, useCinemaViewParticipants } from '../../hooks/useCinemaViewParticipants';
-import { useCinemaViewParticipantsOrdering } from '../../hooks/useCinemaViewParticipantsOrdering';
-import { PaginationDirection, selectPaginationDirectionState } from '../../store/slices/uiSlice';
+import type { CinemaViewParticipant } from '../../hooks/useCinemaViewParticipants';
+import { selectPaginationDirectionState } from '../../store/slices/uiSlice';
 import { ConnectionIdentifier } from '../../types';
 import { constructConnectionIdentifier } from '../../utils/constructConnectionIdentifier';
 import GridCell from './fragments/GridCell';
@@ -33,13 +32,9 @@ const GridContainer = styled('div', {
 export type GridViewProps = {
   participants: CinemaViewParticipant[];
   remoteParticipantsMap: Map<string, RemoteParticipant>;
-  pageNumber: number;
-  direction: PaginationDirection;
 };
 
-const GridView = () => {
-  const { cinemaViewParticipants, remoteParticipantsMap } = useCinemaViewParticipants();
-  const { pageParticipants: participants } = useCinemaViewParticipantsOrdering(cinemaViewParticipants);
+const GridView = ({ participants, remoteParticipantsMap }: GridViewProps) => {
   const [fallbackParticipantCache] = useState(() => new Map<ConnectionIdentifier, Participant>());
   const direction = useAppSelector(selectPaginationDirectionState);
 

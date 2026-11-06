@@ -6,13 +6,13 @@ import { styled } from '@mui/material';
 import { Participant } from 'livekit-client';
 import { useMemo } from 'react';
 
-import { useCinemaViewParticipants } from '../../../hooks/useCinemaViewParticipants';
+import type { useCinemaViewParticipants } from '../../../hooks/useCinemaViewParticipants';
 import ParticipantWindow from '../../ParticipantWindow';
 
-interface SpeakerWindowProps {
+type SpeakerWindowProps = ReturnType<typeof useCinemaViewParticipants> & {
   speakerWindowWidth?: number;
   speakerWindowHeight?: number;
-}
+};
 
 const Container = styled('div', {
   shouldForwardProp: (prop) => !['width', 'height'].includes(prop as string),
@@ -26,8 +26,13 @@ const Container = styled('div', {
   flexDirection: 'column',
 }));
 
-const SpeakerWindow = ({ speakerWindowWidth, speakerWindowHeight }: SpeakerWindowProps) => {
-  const { cinemaViewParticipants, remoteParticipantsMap, currentSpeakerId } = useCinemaViewParticipants();
+const SpeakerWindow = ({
+  speakerWindowWidth,
+  speakerWindowHeight,
+  cinemaViewParticipants,
+  remoteParticipantsMap,
+  currentSpeakerId,
+}: SpeakerWindowProps) => {
   const selectedParticipant = (() => {
     if (currentSpeakerId) {
       const remoteParticipant = remoteParticipantsMap.get(currentSpeakerId);

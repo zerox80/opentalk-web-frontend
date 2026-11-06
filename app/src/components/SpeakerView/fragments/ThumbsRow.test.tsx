@@ -5,10 +5,16 @@ import { screen, fireEvent } from '@testing-library/react';
 import { PropsWithChildren } from 'react';
 
 import { DisconnectReason } from '../../../api/types/incoming/core';
+import { useCinemaViewParticipants } from '../../../hooks/useCinemaViewParticipants';
 import { leave } from '../../../store/slices/participantsSlice';
 import { ParticipantId, Timestamp } from '../../../types';
 import { renderWithProviders, mockStore, mockedParticipant } from '../../../utils/testUtils';
 import ThumbsRow from './ThumbsRow';
+
+const ThumbsRowWithParticipants = (props: { thumbsPerWindow: number; thumbWidth: number }) => {
+  const participantsState = useCinemaViewParticipants();
+  return <ThumbsRow {...participantsState} {...props} />;
+};
 
 vi.mock('./Thumbnail', () => ({
   __esModule: true,
@@ -32,7 +38,7 @@ vi.mock('@livekit/components-react', () => ({
 describe('ThumbsRow', () => {
   it('ThumbsRow - zero participants', () => {
     const { store } = mockStore(0);
-    renderWithProviders(<ThumbsRow thumbsPerWindow={5} thumbWidth={340} />, { store });
+    renderWithProviders(<ThumbsRowWithParticipants thumbsPerWindow={5} thumbWidth={340} />, { store });
 
     // Initial elements appear
     expect(screen.getByTestId('ThumbsHolder')).toBeInTheDocument();
@@ -45,7 +51,7 @@ describe('ThumbsRow', () => {
   it('ThumbsRow - one participant', () => {
     const { store } = mockStore(1);
 
-    renderWithProviders(<ThumbsRow thumbsPerWindow={1} thumbWidth={340} />, { store });
+    renderWithProviders(<ThumbsRowWithParticipants thumbsPerWindow={1} thumbWidth={340} />, { store });
 
     // Initial elements appear
     expect(screen.getByTestId('ThumbsHolder')).toBeInTheDocument();
@@ -63,7 +69,7 @@ describe('ThumbsRow', () => {
 
     // 12 participants but 5 thumbs per window
     // navigate-to-right appears
-    renderWithProviders(<ThumbsRow thumbsPerWindow={5} thumbWidth={340} />, { store });
+    renderWithProviders(<ThumbsRowWithParticipants thumbsPerWindow={5} thumbWidth={340} />, { store });
 
     expect(screen.getByLabelText('navigate-to-right')).toBeInTheDocument();
 
@@ -105,7 +111,7 @@ describe('ThumbsRow', () => {
 
     // 5 participants but 2 thumbs per window
     // navigate-to-right appears
-    renderWithProviders(<ThumbsRow thumbsPerWindow={2} thumbWidth={340} />, { store });
+    renderWithProviders(<ThumbsRowWithParticipants thumbsPerWindow={2} thumbWidth={340} />, { store });
 
     expect(screen.getByLabelText('navigate-to-right')).toBeInTheDocument();
 
@@ -134,7 +140,7 @@ describe('ThumbsRow', () => {
     const { store } = mockStore(3);
     const ids = store.getState().participants.ids;
 
-    renderWithProviders(<ThumbsRow thumbsPerWindow={2} thumbWidth={340} />, { store });
+    renderWithProviders(<ThumbsRowWithParticipants thumbsPerWindow={2} thumbWidth={340} />, { store });
 
     // first two participants and the right slider are visible
     expect(screen.getByTestId(`thumbsVideo-${ids[0]}`)).toBeInTheDocument();

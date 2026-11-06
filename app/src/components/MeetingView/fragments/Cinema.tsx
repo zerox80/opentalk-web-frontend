@@ -7,9 +7,13 @@ import { useEffect, useRef } from 'react';
 import { VisuallyHiddenTitle } from '../../../commonComponents';
 import LayoutOptions from '../../../enums/LayoutOptions';
 import { useAppDispatch, useAppSelector } from '../../../hooks';
+import { useCinemaViewParticipants } from '../../../hooks/useCinemaViewParticipants';
+import { useCinemaViewParticipantsOrdering } from '../../../hooks/useCinemaViewParticipantsOrdering';
+import { selectCurrentBreakoutRoomId } from '../../../store/slices/breakoutSlice';
 import { selectIsSpacedeckEnabled } from '../../../store/slices/configSlice';
 import { fullscreenActions, selectFullscreenActive } from '../../../store/slices/fullscreen/slice';
 import { selectLivekitUnavailable } from '../../../store/slices/livekitSlice';
+import { selectRoomId } from '../../../store/slices/roomSlice';
 import { selectCinemaLayout } from '../../../store/slices/uiSlice';
 import FloatingReactionsOverlay from '../../FloatingReactions/FloatingReactionsOverlay';
 import FullscreenView from '../../FullscreenView';
@@ -31,13 +35,18 @@ const Container = styled('main')({
   gap: '1rem',
 });
 
-const Cinema = () => {
+const RoomCinema = () => {
   const userLayout = useAppSelector(selectCinemaLayout);
   const isLivekitUnavailable = useAppSelector(selectLivekitUnavailable);
   const isFullscreenActive = useAppSelector(selectFullscreenActive);
   const isSpacedeckEnabled = useAppSelector(selectIsSpacedeckEnabled);
   const refForFullscreen = useRef<HTMLDivElement | null>(null);
   const dispatch = useAppDispatch();
+  const participantsState = useCinemaViewParticipants();
+  const { pageParticipants } = useCinemaViewParticipantsOrdering(participantsState.cinemaViewParticipants, {
+    currentSpeakerId: participantsState.currentSpeakerId,
+    suspendReordering: userLayout !== LayoutOptions.Grid || isFullscreenActive,
+  });
 
   useEffect(() => {
     if (refForFullscreen.current) {
@@ -55,13 +64,15 @@ const Cinema = () => {
 
     switch (userLayout) {
       case LayoutOptions.Speaker:
-        return <SpeakerView />;
+        return <SpeakerView {...participantsState} />;
       case LayoutOptions.Whiteboard:
         return isSpacedeckEnabled ? <Spacedeck /> : <WhiteboardView />;
       case LayoutOptions.MeetingNotes:
         return <MeetingNotesView />;
       case LayoutOptions.Grid:
-        return <GridView />;
+        return (
+          <GridView participants={pageParticipants} remoteParticipantsMap={participantsState.remoteParticipantsMap} />
+        );
     }
   };
 
@@ -74,6 +85,12 @@ const Cinema = () => {
       <TranscriptionSubtitlesDisplay />
     </Container>
   );
+};
+
+const Cinema = () => {
+  const roomId = useAppSelector(selectRoomId);
+  const breakoutRoomId = useAppSelector(selectCurrentBreakoutRoomId);
+  return <RoomCinema key={JSON.stringify([roomId, breakoutRoomId])} />;
 };
 
 export default Cinema;

@@ -1,13 +1,15 @@
 // SPDX-FileCopyrightText: OpenTalk GmbH <mail@opentalk.eu>
 //
 // SPDX-License-Identifier: EUPL-1.2
+import { Store } from '@reduxjs/toolkit';
 import { act } from '@testing-library/react';
 import { waitFor } from '@testing-library/react';
 
+import { GRID_SIZES, MAX_GRID_TILES_MOBILE } from '../constants';
 import { CinemaViewSortOrder } from '../store/slices/common';
-import { updatedCinemaViewSortOrder } from '../store/slices/uiSlice';
-import { ConnectionId, ParticipantId } from '../types';
-import { configureStore, renderHookWithProviders } from '../utils/testUtils';
+import { updatedCinemaGridSize, updatedCinemaViewSortOrder } from '../store/slices/uiSlice';
+import { ConnectionId, ConnectionIdentifier, ParticipantId } from '../types';
+import { configureStore, mockedParticipant, renderHookWithProviders } from '../utils/testUtils';
 import { useCinemaViewParticipantsOrdering } from './useCinemaViewParticipantsOrdering';
 
 type MockedParticipant = {
@@ -22,27 +24,36 @@ type MockedParticipant = {
 
 type HookProps = {
   participants: Array<MockedParticipant>;
+  currentSpeakerId?: ConnectionIdentifier;
 };
 
 const getMockedParticipants = (count: number): Array<MockedParticipant> => {
-  return Array.from({ length: count }, (_, index) => ({
-    id: `00000000-e6b4-4759-00${index}` as ParticipantId,
-    connections: [`10000000-e6b4-4759-00${index}` as ConnectionId],
-    identity: `00000000-e6b4-4759-00${index}:10000000-e6b4-4759-00${index}`,
+  return Array.from({ length: count }, (_, index) => {
+    const participant = mockedParticipant(index);
+
     // Monotonically increasing join time. Each participant joins one second after the
     // previous one. Used by the ordering hook to break ties between never-spoken
     // participants ("longest inactive" = smallest joinedAt).
-    joinedAt: new Date(Date.UTC(2024, 0, 1, 0, 0, index)).toISOString(),
-    lastSpokeAt: undefined,
-    isSpeaking: false,
-    isCameraEnabled: false,
-  }));
+    participant.joinedAt = new Date(Date.UTC(2024, 0, 1, 0, 0, index)).toISOString();
+    return participant;
+  });
 };
 
-const useCurrentSpeakerMock = vi.fn().mockReturnValue(null);
-vi.mock('./useCurrentSpeaker', () => ({
-  useCurrentSpeaker: () => ({ currentSpeakerId: useCurrentSpeakerMock(), sustainedActivity: new Map() }),
-}));
+// Hook props with the featured participant passed the way the GridView does
+const hookProps = (participants: Array<MockedParticipant>, featured?: MockedParticipant): HookProps => ({
+  participants,
+  currentSpeakerId: featured?.identity as ConnectionIdentifier | undefined,
+});
+
+const renderOrderedParticipants = (
+  initialProps: HookProps,
+  { store, unbounded }: { store: Store; unbounded?: boolean }
+) =>
+  renderHookWithProviders(
+    ({ participants, currentSpeakerId }: HookProps) =>
+      useCinemaViewParticipantsOrdering(participants, { currentSpeakerId, unbounded }),
+    { store, options: { initialProps } }
+  );
 
 const useIsMobileMock = vi.fn().mockReturnValue(false);
 vi.mock('./useMediaQuery', () => ({
@@ -65,20 +76,100 @@ const SHARED_INITIAL_STATE = {
       cinemaViewOrder: CinemaViewSortOrder.ActivityFirst,
     },
   },
-} as const;
+};
 
 const createLastSpokenAtTestDate = (hour: number) => new Date(`2024-06-01T${hour.toString().padStart(2, '0')}:00:00Z`);
 
 describe('useCinemaViewParticipantsOrdering', () => {
-  it('returns paginated participants.', () => {
+  it.each([
+    { name: 'silent fallback', speaking: false, qualified: false, pinned: false, protected: false },
+    { name: 'stopped speaker', speaking: false, qualified: true, pinned: false, protected: false },
+    { name: 'unqualified speaker', speaking: true, qualified: false, pinned: false, protected: false },
+    { name: 'qualified active speaker', speaking: true, qualified: true, pinned: false, protected: true },
+    { name: 'pinned participant', speaking: false, qualified: false, pinned: true, protected: true },
+  ])(
+    'only protects the featured participant when appropriate: $name',
+    ({ speaking, qualified, pinned, protected: isProtected }) => {
+      const participants = getMockedParticipants(3);
+      participants[0].isSpeaking = speaking;
+      if (qualified) {
+        participants[0].lastSpokeAt = createLastSpokenAtTestDate(1);
+        participants[1].lastSpokeAt = createLastSpokenAtTestDate(2);
+      }
+      const { store } = configureStore({
+        initialState: {
+          ui: {
+            cinemaGridSize: 2,
+            cinemaViewOrder: CinemaViewSortOrder.ActivityFirst,
+            pinnedConnectionIdentifier: pinned ? (participants[0].identity as ConnectionIdentifier) : undefined,
+          },
+        },
+      });
+      const { result, rerender } = renderOrderedParticipants(hookProps(participants, participants[0]), { store });
+      expect(result.current.pageParticipants).toEqual(participants.slice(0, 2));
+
+      const cameraOn = { ...participants[2], isCameraEnabled: true };
+      rerender(hookProps([...participants.slice(0, 2), cameraOn], participants[0]));
+      const expectedOrder = isProtected
+        ? [participants[0], cameraOn, participants[1]]
+        : [cameraOn, participants[1], participants[0]];
+      expect(result.current.orderedParticipants).toEqual(expectedOrder);
+      expect(result.current.pageParticipants).toEqual(expectedOrder.slice(0, 2));
+    }
+  );
+
+  it('tracks camera activity while suspended and applies it once on resuming', () => {
+    const participants = getMockedParticipants(10);
+    const { store } = configureStore(SHARED_INITIAL_STATE);
+    const { result, rerender } = renderHookWithProviders(
+      ({ participants, suspended }: HookProps & { suspended: boolean }) =>
+        useCinemaViewParticipantsOrdering(participants, { suspendReordering: suspended }),
+      { store, options: { initialProps: { participants, suspended: false } } }
+    );
+    const cameraOn = [...participants.slice(0, 9), { ...participants[9], isCameraEnabled: true }];
+    rerender({ participants: cameraOn, suspended: true });
+    expect(result.current.pageParticipants).toEqual(participants.slice(0, 9));
+
+    rerender({ participants: cameraOn, suspended: false });
+    expect(result.current.pageParticipants).toEqual([cameraOn[9], ...participants.slice(1, 9)]);
+
+    rerender({ participants, suspended: false });
+    expect(result.current.pageParticipants).toEqual([participants[9], ...participants.slice(1, 9)]);
+  });
+
+  it('returns paginated tiles', () => {
     const participants = getMockedParticipants(20);
     const { store } = configureStore(SHARED_INITIAL_STATE);
-    const { result } = renderHookWithProviders(() => useCinemaViewParticipantsOrdering(participants), { store });
+    const { result } = renderOrderedParticipants(hookProps(participants), { store });
     expect(result.current.pageParticipants).toHaveProperty('length', 9);
   });
 
-  it('appends a new participant without camera or audio activity to page 2 (gridSize 6)', () => {
-    useCurrentSpeakerMock.mockReturnValue(null);
+  it.each(GRID_SIZES)('caps selected size %i on mobile without losing remaining participants', (cinemaGridSize) => {
+    useIsMobileMock.mockReturnValue(true);
+    selectPaginationPageStateMock.mockReturnValue(1);
+    const pageSize = Math.min(cinemaGridSize, MAX_GRID_TILES_MOBILE);
+    const participants = getMockedParticipants(25);
+    const { store } = configureStore({ initialState: { ui: { cinemaGridSize } } });
+    const { result, unmount } = renderOrderedParticipants(hookProps(participants), { store });
+    expect(result.current.pageParticipants).toEqual(participants.slice(0, pageSize));
+    unmount();
+    selectPaginationPageStateMock.mockReturnValue(2);
+    const { result: secondPage } = renderOrderedParticipants(hookProps(participants), { store });
+    selectPaginationPageStateMock.mockReturnValue(1);
+    useIsMobileMock.mockReturnValue(false);
+    expect(secondPage.current.pageParticipants).toEqual(participants.slice(pageSize, pageSize * 2));
+  });
+
+  it.each(GRID_SIZES)('keeps selected page size %i on desktop', (cinemaGridSize) => {
+    useIsMobileMock.mockReturnValue(false);
+    selectPaginationPageStateMock.mockReturnValue(1);
+    const participants = getMockedParticipants(25);
+    const { store } = configureStore({ initialState: { ui: { cinemaGridSize } } });
+    const { result } = renderOrderedParticipants(hookProps(participants), { store });
+    expect(result.current.pageParticipants).toEqual(participants.slice(0, cinemaGridSize));
+  });
+
+  it('appends a new participant tile without camera or audio activity to page 2 (gridSize 6)', () => {
     const initialParticipants = getMockedParticipants(6);
     const updatedParticipants = getMockedParticipants(7);
     const { store } = configureStore({
@@ -89,15 +180,9 @@ describe('useCinemaViewParticipantsOrdering', () => {
         },
       },
     });
-    const { result, rerender } = renderHookWithProviders(
-      (props: HookProps) => useCinemaViewParticipantsOrdering(props.participants),
-      {
-        store,
-        options: { initialProps: { participants: initialParticipants } },
-      }
-    );
+    const { result, rerender } = renderOrderedParticipants(hookProps(initialParticipants), { store });
     expect(result.current.pageParticipants).toHaveLength(6);
-    rerender({ participants: updatedParticipants });
+    rerender(hookProps(updatedParticipants));
     expect(result.current.pageParticipants).toHaveLength(6);
     expect(result.current.pageParticipants).not.toContainEqual(updatedParticipants[6]);
     expect(result.current.orderedParticipants).toHaveLength(7);
@@ -106,34 +191,29 @@ describe('useCinemaViewParticipantsOrdering', () => {
   it('returns participants as is when no one is currently speaking', () => {
     const participants = getMockedParticipants(20);
     const { store } = configureStore(SHARED_INITIAL_STATE);
-    const { result } = renderHookWithProviders(() => useCinemaViewParticipantsOrdering(participants), { store });
+    const { result } = renderOrderedParticipants(hookProps(participants), { store });
     expect(result.current.pageParticipants).toEqual(participants.slice(0, 9));
   });
 
   it('returns participants as is when the current speaker is on the first page already', () => {
     const participants = getMockedParticipants(20);
-    useCurrentSpeakerMock.mockReturnValue(participants[5].identity);
     const { store } = configureStore(SHARED_INITIAL_STATE);
-    const { result } = renderHookWithProviders(() => useCinemaViewParticipantsOrdering(participants), { store });
+    const { result } = renderOrderedParticipants(hookProps(participants, participants[5]), { store });
     expect(result.current.pageParticipants).toEqual(participants.slice(0, 9));
   });
 
   it('places the current speaker on the first page in place of the earliest never-spoken participant', () => {
     const participants = getMockedParticipants(20);
-    participants[0].lastSpokeAt = new Date();
-    participants[1].lastSpokeAt = new Date();
-    participants[2].lastSpokeAt = new Date();
-    participants[12].lastSpokeAt = new Date();
-    useCurrentSpeakerMock.mockReturnValue(participants[12].identity);
+    participants[0].lastSpokeAt = createLastSpokenAtTestDate(1);
+    participants[1].lastSpokeAt = createLastSpokenAtTestDate(2);
+    participants[2].lastSpokeAt = createLastSpokenAtTestDate(3);
+    participants[12].lastSpokeAt = createLastSpokenAtTestDate(4);
     const { store } = configureStore(SHARED_INITIAL_STATE);
-    const { result } = renderHookWithProviders(() => useCinemaViewParticipantsOrdering(participants), { store });
-    // The speaker takes the slot held by the earliest joiner who has never spoken (p3),
-    // so the previous speakers (p0..p2) and later joiners on page 1 (p4..p8) all stay.
-    expect(result.current.pageParticipants[3]).toEqual(participants[12]);
-    expect(result.current.pageParticipants).not.toContainEqual(participants[3]);
-    expect(result.current.pageParticipants).toContainEqual(participants[0]);
-    expect(result.current.pageParticipants).toContainEqual(participants[1]);
-    expect(result.current.pageParticipants).toContainEqual(participants[2]);
+    const { result } = renderOrderedParticipants(hookProps(participants, participants[12]), { store });
+    const expectedOrder = [...participants];
+    [expectedOrder[3], expectedOrder[12]] = [expectedOrder[12], expectedOrder[3]];
+    expect(result.current.orderedParticipants).toEqual(expectedOrder);
+    expect(result.current.pageParticipants).toEqual(expectedOrder.slice(0, 9));
   });
 
   it('replaces the participant with the smallest last-activity timestamp when no fully-inactive slot is available', () => {
@@ -145,9 +225,8 @@ describe('useCinemaViewParticipantsOrdering', () => {
       participants[i].lastSpokeAt = new Date(`2024-01-01T0${i + 1}:00:00Z`);
     }
     participants[9].lastSpokeAt = new Date(`2024-01-01T10:00:00Z`);
-    useCurrentSpeakerMock.mockReturnValue(participants[9].identity);
     const { store } = configureStore(SHARED_INITIAL_STATE);
-    const { result } = renderHookWithProviders(() => useCinemaViewParticipantsOrdering(participants), { store });
+    const { result } = renderOrderedParticipants(hookProps(participants, participants[9]), { store });
     expect(result.current.pageParticipants[0]).toEqual(participants[9]);
     expect(result.current.pageParticipants).not.toContainEqual(participants[0]);
   });
@@ -169,95 +248,242 @@ describe('useCinemaViewParticipantsOrdering', () => {
     participants[7].lastSpokeAt = createLastSpokenAtTestDate(6);
     participants[8].lastSpokeAt = createLastSpokenAtTestDate(7);
     participants[9].lastSpokeAt = createLastSpokenAtTestDate(8);
-    useCurrentSpeakerMock.mockReturnValue(participants[9].identity);
     const { store } = configureStore(SHARED_INITIAL_STATE);
-    const { result } = renderHookWithProviders(() => useCinemaViewParticipantsOrdering(participants), { store });
-    // p9 displaces p0 (oldest spoken). Camera-on participants (p3, p4) keep their
-    // slot because their activation timestamp is more recent than p0..p2's spoken
-    // timestamps.
-    expect(result.current.pageParticipants[0]).toEqual(participants[9]);
-    expect(result.current.pageParticipants).not.toContainEqual(participants[0]);
-    expect(result.current.pageParticipants).toContainEqual(participants[3]);
-    expect(result.current.pageParticipants).toContainEqual(participants[4]);
+    const { result } = renderOrderedParticipants(hookProps(participants, participants[9]), { store });
+    expect(result.current.pageParticipants).toEqual([participants[9], ...participants.slice(1, 9)]);
   });
 
-  it('places a speaker into the first inactive slot, protecting a camera-on participant who joined after the inactive ones', () => {
+  it('promotes a speaker without displacing a more recently activated camera', () => {
     const participants = getMockedParticipants(10);
-    // Mirrors the realistic "U3 should not displace U2" scenario: p0 spoke (the first
-    // promoted speaker), p1 is camera-on but joined LATER than the inactive p2..p8
-    // (mirroring how camera-on swaps put a later joiner onto page 1). p9 is the new
-    // speaker. Because p1 joined after p2..p8, p1's inactivity score (joinedAt) is
-    // larger than p2..p8's, so the speaker correctly displaces p2 (smallest joinedAt
-    // among the truly idle slots) and leaves p1 in place.
     participants[0].lastSpokeAt = createLastSpokenAtTestDate(1);
     participants[1].isCameraEnabled = true;
     participants[1].joinedAt = '2024-02-01T00:00:00Z';
     participants[9].lastSpokeAt = createLastSpokenAtTestDate(2);
-    useCurrentSpeakerMock.mockReturnValue(participants[9].identity);
     const { store } = configureStore(SHARED_INITIAL_STATE);
-    const { result } = renderHookWithProviders(() => useCinemaViewParticipantsOrdering(participants), { store });
-    expect(result.current.pageParticipants[2]).toEqual(participants[9]);
-    expect(result.current.pageParticipants).toContainEqual(participants[0]);
-    expect(result.current.pageParticipants).toContainEqual(participants[1]);
+    const { result } = renderOrderedParticipants(hookProps(participants, participants[9]), { store });
+    expect(result.current.pageParticipants.slice(0, 3)).toEqual([participants[0], participants[1], participants[9]]);
     expect(result.current.pageParticipants).not.toContainEqual(participants[2]);
   });
 
-  it('a new current speaker takes the next inactive slot, complementing a previous speaker swap', () => {
+  it('promotes a participant from page 2 to page 1 when they turn their camera on', () => {
+    const participants = getMockedParticipants(10);
+    // p9 joined before everyone else, so `joinedAt` alone would keep them on page 2.
+    // Only the camera activation timestamp can lift them onto page 1.
+    participants[9].joinedAt = new Date(Date.UTC(2023, 0, 1)).toISOString();
+    const { store } = configureStore(SHARED_INITIAL_STATE);
+    const { result, rerender } = renderOrderedParticipants(hookProps(participants), { store });
+    expect(result.current.pageParticipants).not.toContainEqual(participants[9]);
+
+    const cameraOn = { ...participants[9], isCameraEnabled: true };
+    rerender(hookProps([...participants.slice(0, 9), cameraOn]));
+
+    // Nobody spoke, so every page-1 score falls back to `joinedAt`. p0 joined first
+    // among them and is therefore the longest inactive slot.
+    expect(result.current.pageParticipants[0]).toEqual(cameraOn);
+    expect(result.current.pageParticipants).not.toContainEqual(participants[0]);
+
+    // The activation timestamp is remembered, so the tile does not keep displacing a
+    // new page-1 slot on every following render.
+    rerender(hookProps([...participants.slice(0, 9), cameraOn]));
+    expect(result.current.pageParticipants[0]).toEqual(cameraOn);
+    expect(result.current.pageParticipants).toContainEqual(participants[1]);
+  });
+
+  it('promotes several camera-on participants onto the longest inactive page-1 slots', () => {
+    const participants = getMockedParticipants(11);
+    participants[9].joinedAt = new Date(Date.UTC(2023, 0, 1, 0, 0, 0)).toISOString();
+    participants[10].joinedAt = new Date(Date.UTC(2023, 0, 1, 0, 0, 1)).toISOString();
+    const { store } = configureStore(SHARED_INITIAL_STATE);
+    const { result, rerender } = renderOrderedParticipants(hookProps(participants), { store });
+
+    const camerasOn = [
+      { ...participants[9], isCameraEnabled: true },
+      { ...participants[10], isCameraEnabled: true },
+    ];
+    rerender(hookProps([...participants.slice(0, 9), ...camerasOn]));
+
+    const page = result.current.pageParticipants;
+    expect(page).toContainEqual(camerasOn[0]);
+    expect(page).toContainEqual(camerasOn[1]);
+    expect(page).not.toContainEqual(participants[0]);
+    expect(page).not.toContainEqual(participants[1]);
+  });
+
+  it.each([false, true])(
+    'keeps a newly activated camera in its visible slot (previous speech: %s)',
+    (hasPreviousSpeech) => {
+      const participants = getMockedParticipants(5);
+      if (hasPreviousSpeech) {
+        participants.forEach((participant, index) => {
+          participant.lastSpokeAt = createLastSpokenAtTestDate(5 - index);
+        });
+      }
+      const { store } = configureStore(SHARED_INITIAL_STATE);
+      const { result, rerender } = renderOrderedParticipants(hookProps(participants), { store });
+      expect(result.current.pageParticipants).toEqual(participants);
+
+      const cameraOn = { ...participants[4], isCameraEnabled: true };
+      rerender(hookProps([...participants.slice(0, 4), cameraOn]));
+
+      expect(result.current.pageParticipants).toEqual([...participants.slice(0, 4), cameraOn]);
+    }
+  );
+
+  it('keeps visible participants in their slots when newer speech arrives', () => {
+    const participants = getMockedParticipants(5);
+    participants.forEach((participant, index) => {
+      participant.lastSpokeAt = createLastSpokenAtTestDate(index + 1);
+    });
+    const { store } = configureStore(SHARED_INITIAL_STATE);
+    const { result, rerender } = renderOrderedParticipants(hookProps(participants), { store });
+    expect(result.current.pageParticipants).toEqual(participants);
+
+    const speakingAgain = { ...participants[4], lastSpokeAt: createLastSpokenAtTestDate(6) };
+    const updatedParticipants = [...participants.slice(0, 4), speakingAgain];
+    rerender(hookProps(updatedParticipants, speakingAgain));
+    expect(result.current.pageParticipants).toEqual(updatedParticipants);
+  });
+
+  it('preserves the previous order when activity timestamps are equal', () => {
+    const participants = getMockedParticipants(5);
+    participants.forEach((participant) => {
+      participant.lastSpokeAt = createLastSpokenAtTestDate(1);
+    });
+    const { store } = configureStore(SHARED_INITIAL_STATE);
+    const { result, rerender } = renderOrderedParticipants(hookProps(participants), { store });
+    rerender(hookProps([...participants].reverse()));
+    expect(result.current.pageParticipants).toEqual(participants);
+  });
+
+  it('keeps a tile in place when it loses activity instead of sinking it', () => {
+    const participants = getMockedParticipants(5);
+    participants.forEach((participant, index) => {
+      participant.lastSpokeAt = createLastSpokenAtTestDate(index + 1);
+    });
+    const { store } = configureStore(SHARED_INITIAL_STATE);
+    const { result, rerender } = renderOrderedParticipants(hookProps(participants), { store });
+
+    rerender(hookProps([{ ...participants[0], isCameraEnabled: true }, ...participants.slice(1)]));
+    expect(result.current.pageParticipants[0].id).toBe(participants[0].id);
+
+    rerender(hookProps([{ ...participants[0], isCameraEnabled: false }, ...participants.slice(1)]));
+    expect(result.current.pageParticipants[0].id).toBe(participants[0].id);
+  });
+
+  it('does not promote old page-2 activity when a page-1 camera turns off', () => {
+    const participants = getMockedParticipants(10);
+    participants.forEach((participant) => {
+      participant.lastSpokeAt = createLastSpokenAtTestDate(6);
+    });
+    participants[0].lastSpokeAt = createLastSpokenAtTestDate(1);
+    participants[0].isCameraEnabled = true;
+    participants[9].lastSpokeAt = createLastSpokenAtTestDate(5);
+    const { store } = configureStore(SHARED_INITIAL_STATE);
+    const { result, rerender } = renderOrderedParticipants(hookProps(participants, participants[1]), { store });
+    const idsOf = (tiles: typeof result.current.pageParticipants) => tiles.map((tile) => tile.id);
+    const originalOrder = idsOf(result.current.orderedParticipants);
+    expect(result.current.pageParticipants[0].id).toBe(participants[0].id);
+    expect(idsOf(result.current.pageParticipants)).not.toContain(participants[9].id);
+
+    const cameraOff = participants.map((participant) => ({ ...participant, isCameraEnabled: false }));
+    rerender(hookProps(cameraOff, participants[1]));
+    expect(idsOf(result.current.orderedParticipants)).toEqual(originalOrder);
+
+    const pageOneSpeech = [...cameraOff];
+    pageOneSpeech[1] = { ...pageOneSpeech[1], lastSpokeAt: createLastSpokenAtTestDate(7) };
+    rerender(hookProps(pageOneSpeech, participants[1]));
+    expect(idsOf(result.current.orderedParticipants)).toEqual(originalOrder);
+    expect(idsOf(result.current.pageParticipants)).not.toContain(participants[9].id);
+
+    const pageTwoSpeech = [...pageOneSpeech];
+    pageTwoSpeech[9] = { ...pageTwoSpeech[9], lastSpokeAt: createLastSpokenAtTestDate(8) };
+    rerender(hookProps(pageTwoSpeech, participants[1]));
+    expect(result.current.pageParticipants[0].id).toBe(participants[9].id);
+    expect(idsOf(result.current.pageParticipants)).not.toContain(participants[0].id);
+  });
+
+  it('re-evaluates page membership after a grid resize', () => {
+    const participants = getMockedParticipants(11);
+    participants.forEach((participant) => {
+      participant.lastSpokeAt = createLastSpokenAtTestDate(6);
+    });
+    participants[0].lastSpokeAt = createLastSpokenAtTestDate(1);
+    participants[0].isCameraEnabled = true;
+    participants[9].lastSpokeAt = createLastSpokenAtTestDate(5);
+    participants[10].lastSpokeAt = createLastSpokenAtTestDate(4);
+    const { store } = configureStore(SHARED_INITIAL_STATE);
+    const { result, rerender } = renderOrderedParticipants(hookProps(participants), { store });
+
+    const cameraOff = participants.map((participant) => ({ ...participant, isCameraEnabled: false }));
+    rerender(hookProps(cameraOff));
+    expect(result.current.pageParticipants[0].id).toBe(participants[0].id);
+
+    act(() => {
+      store.dispatch(updatedCinemaGridSize(6));
+    });
+
+    expect(result.current.pageParticipants).toEqual([cameraOff[6], ...cameraOff.slice(1, 6)]);
+    expect(result.current.orderedParticipants).toHaveLength(11);
+  });
+
+  it('only closes the gap when a participant leaves, without reshuffling the page', () => {
+    const participants = getMockedParticipants(11);
+    participants.forEach((participant, index) => {
+      participant.lastSpokeAt = createLastSpokenAtTestDate(index + 1);
+    });
+    const { store } = configureStore(SHARED_INITIAL_STATE);
+    const { result, rerender } = renderOrderedParticipants(hookProps(participants), { store });
+    const settledOrder = result.current.orderedParticipants.map((tile) => tile.id);
+
+    const remaining = participants.filter((participant) => participant.id !== settledOrder[3]);
+    rerender(hookProps(remaining));
+
+    expect(result.current.orderedParticipants.map((tile) => tile.id)).toEqual(
+      settledOrder.filter((id) => id !== settledOrder[3])
+    );
+  });
+
+  it('swaps consecutive speakers into inactive slots and keeps them there when speech stops', () => {
     const participants = getMockedParticipants(11);
     // p0..p8 are inactive on page 1; p9 (page 2) starts speaking.
     participants[9].lastSpokeAt = createLastSpokenAtTestDate(9);
-    useCurrentSpeakerMock.mockReturnValue(participants[9].identity);
+    participants[9].isSpeaking = true;
     const { store } = configureStore(SHARED_INITIAL_STATE);
-    const { result, rerender } = renderHookWithProviders(() => useCinemaViewParticipantsOrdering(participants), {
-      store,
-    });
+    const { result, rerender } = renderOrderedParticipants(hookProps(participants, participants[9]), { store });
     // p9 displaces p0 (first inactive).
     expect(result.current.pageParticipants[0]).toEqual(participants[9]);
-    // p10 starts speaking. p9 is now active and protected; p10 should displace the next
-    // inactive slot (p1), landing right next to p9.
+    participants[9].isSpeaking = false;
     participants[10].lastSpokeAt = createLastSpokenAtTestDate(10);
-    useCurrentSpeakerMock.mockReturnValue(participants[10].identity);
-    rerender();
-    expect(result.current.pageParticipants[0]).toEqual(participants[9]);
-    expect(result.current.pageParticipants[1]).toEqual(participants[10]);
+    participants[10].isSpeaking = true;
+    rerender(hookProps(participants, participants[10]));
+    const expectedPage = [participants[9], participants[10], ...participants.slice(2, 9)];
+    expect(result.current.pageParticipants).toEqual(expectedPage);
+
+    participants[10].isSpeaking = false;
+    rerender(hookProps(participants));
+    expect(result.current.pageParticipants).toEqual(expectedPage);
   });
 
   it('removes participants who left the call from the order', () => {
     const participants = getMockedParticipants(10);
     participants[9].lastSpokeAt = new Date();
-    useCurrentSpeakerMock.mockReturnValue(participants[9].identity);
     const { store } = configureStore(SHARED_INITIAL_STATE);
-    const { result, rerender } = renderHookWithProviders(
-      (props: HookProps) => useCinemaViewParticipantsOrdering(props.participants),
-      {
-        store,
-        options: {
-          initialProps: { participants },
-        },
-      }
-    );
+    const { result, rerender } = renderOrderedParticipants(hookProps(participants, participants[9]), { store });
     expect(result.current.pageParticipants).toContainEqual(participants[9]);
     const updatedParticipants = participants.slice(1);
-    rerender({ participants: updatedParticipants });
+    rerender(hookProps(updatedParticipants, participants[9]));
     expect(result.current.pageParticipants).toContainEqual(participants[9]);
     expect(result.current.pageParticipants).not.toContainEqual(participants[0]);
   });
 
   it('adds new participants to the end of the order', () => {
     const participants = getMockedParticipants(10);
-    useCurrentSpeakerMock.mockReturnValue(participants[0].identity);
     const { store } = configureStore(SHARED_INITIAL_STATE);
-    const { result, rerender } = renderHookWithProviders(
-      (props: HookProps) => useCinemaViewParticipantsOrdering(props.participants),
-      {
-        store,
-        options: {
-          initialProps: { participants: participants.slice(0, 8) },
-        },
-      }
-    );
+    const { result, rerender } = renderOrderedParticipants(hookProps(participants.slice(0, 8), participants[0]), {
+      store,
+    });
     expect(result.current.pageParticipants[0]).toEqual(participants[0]);
-    rerender({ participants: participants.slice(0, 9) });
+    rerender(hookProps(participants.slice(0, 9), participants[0]));
     expect(result.current.pageParticipants).toHaveLength(9);
     expect(result.current.pageParticipants[8]).toEqual(participants[8]);
   });
@@ -270,18 +496,10 @@ describe('useCinemaViewParticipantsOrdering', () => {
       identity: `${participants[0].id}:10000000-e6b4-4759-0099`,
     };
     const { store } = configureStore(SHARED_INITIAL_STATE);
-    const { result, rerender } = renderHookWithProviders(
-      (props: HookProps) => useCinemaViewParticipantsOrdering(props.participants),
-      {
-        store,
-        options: {
-          initialProps: { participants },
-        },
-      }
-    );
+    const { result, rerender } = renderOrderedParticipants(hookProps(participants), { store });
 
     expect(result.current.pageParticipants).toHaveLength(8);
-    rerender({ participants: [...participants, participantWithNewConnection] });
+    rerender(hookProps([...participants, participantWithNewConnection]));
     expect(result.current.pageParticipants).toHaveLength(9);
     expect(result.current.pageParticipants[8]).toEqual(participantWithNewConnection);
   });
@@ -289,19 +507,9 @@ describe('useCinemaViewParticipantsOrdering', () => {
   it('resets the order when the sort criterion changes', async () => {
     const participants = getMockedParticipants(10);
     participants[9].lastSpokeAt = new Date();
-    useCurrentSpeakerMock.mockReturnValue(participants[9].identity);
     const { store } = configureStore(SHARED_INITIAL_STATE);
-    const { result, rerender } = renderHookWithProviders(
-      (props: HookProps) => useCinemaViewParticipantsOrdering(props.participants),
-      {
-        store,
-        options: {
-          initialProps: { participants },
-        },
-      }
-    );
+    const { result, rerender } = renderOrderedParticipants(hookProps(participants, participants[9]), { store });
     expect(result.current.pageParticipants).not.toEqual(participants.slice(0, 9));
-    useCurrentSpeakerMock.mockReturnValue('');
     const currentSortOrder = store.getState().ui.cinemaViewOrder;
     const nextSortOrder =
       currentSortOrder === CinemaViewSortOrder.ActivityFirst
@@ -310,7 +518,7 @@ describe('useCinemaViewParticipantsOrdering', () => {
     act(() => {
       store.dispatch(updatedCinemaViewSortOrder(nextSortOrder));
     });
-    rerender({ participants });
+    rerender(hookProps(participants));
     await waitFor(() => {
       expect(result.current.pageParticipants).toEqual(participants.slice(0, 9));
     });
@@ -320,42 +528,33 @@ describe('useCinemaViewParticipantsOrdering', () => {
     const participants = getMockedParticipants(10);
     // p0..p8 are inactive on page 1; p9 is the current speaker (page 2).
     participants[9].lastSpokeAt = new Date();
-    useCurrentSpeakerMock.mockReturnValue(participants[9].identity);
     const { store } = configureStore(SHARED_INITIAL_STATE);
-    const { result, rerender } = renderHookWithProviders(() => useCinemaViewParticipantsOrdering(participants), {
-      store,
-    });
+    const { result, rerender } = renderOrderedParticipants(hookProps(participants, participants[9]), { store });
     // p9 displaces p0 (first inactive).
     expect(result.current.pageParticipants[0]).toEqual(participants[9]);
 
     // Speaker changes to p1, who is already on page 1 -> no further swap should occur.
-    useCurrentSpeakerMock.mockReturnValue(participants[1].identity);
-    rerender();
+    rerender(hookProps(participants, participants[1]));
 
     expect(result.current.pageParticipants[0]).toEqual(participants[9]);
     expect(result.current.pageParticipants).toContainEqual(participants[1]);
   });
 
-  it('preserves order when current speaker becomes empty or undefined after a prior swap', () => {
+  it('preserves order when the current speaker becomes undefined after a prior swap', () => {
     const participants = getMockedParticipants(10);
     participants[9].lastSpokeAt = new Date();
-    useCurrentSpeakerMock.mockReturnValue(participants[9].identity);
     const { store } = configureStore(SHARED_INITIAL_STATE);
-    const { result, rerender } = renderHookWithProviders(() => useCinemaViewParticipantsOrdering(participants), {
-      store,
-    });
+    const { result, rerender } = renderOrderedParticipants(hookProps(participants, participants[9]), { store });
     expect(result.current.pageParticipants[0]).toEqual(participants[9]);
-    useCurrentSpeakerMock.mockReturnValue('');
-    rerender();
+    rerender(hookProps(participants));
     expect(result.current.pageParticipants[0]).toEqual(participants[9]);
   });
 
   it('reapplies current speaker promotion after the sort criterion changes', () => {
     const participants = getMockedParticipants(10);
     participants[9].lastSpokeAt = new Date();
-    useCurrentSpeakerMock.mockReturnValue(participants[9].identity);
     const { store } = configureStore(SHARED_INITIAL_STATE);
-    const { result } = renderHookWithProviders(() => useCinemaViewParticipantsOrdering(participants), { store });
+    const { result } = renderOrderedParticipants(hookProps(participants, participants[9]), { store });
     expect(result.current.pageParticipants[0]).toEqual(participants[9]);
     store.dispatch(updatedCinemaViewSortOrder(CinemaViewSortOrder.FirstJoined));
     store.dispatch(updatedCinemaViewSortOrder(CinemaViewSortOrder.ActivityFirst));
@@ -367,7 +566,6 @@ describe('useCinemaViewParticipantsOrdering', () => {
     for (let i = 0; i < 9; i++) {
       participants[i].lastSpokeAt = new Date(`2024-01-01T0${i + 1}:00:00Z`);
     }
-    useCurrentSpeakerMock.mockReturnValue(participants[9].identity);
     const { store } = configureStore({
       initialState: {
         ui: {
@@ -376,12 +574,29 @@ describe('useCinemaViewParticipantsOrdering', () => {
         },
       },
     });
-    const { result } = renderHookWithProviders(() => useCinemaViewParticipantsOrdering(participants), { store });
+    const { result } = renderOrderedParticipants(hookProps(participants, participants[9]), { store });
     expect(result.current.pageParticipants[0]).not.toEqual(participants[9]);
   });
 
+  it.each([CinemaViewSortOrder.VideoFirst, CinemaViewSortOrder.ModeratorsFirst, CinemaViewSortOrder.FirstJoined])(
+    'follows the upstream order on every render when sorting by %s',
+    (cinemaViewOrder) => {
+      const participants = getMockedParticipants(5);
+      const { store } = configureStore({ initialState: { ui: { cinemaGridSize: 9, cinemaViewOrder } } });
+      const { result, rerender } = renderOrderedParticipants(hookProps(participants), { store });
+      expect(result.current.pageParticipants).toEqual(participants);
+
+      // `sortCinemaViewParticipants` re-sorts upstream, here moving the last joiner to
+      // the front after they turned their camera on.
+      const cameraOn = { ...participants[4], isCameraEnabled: true };
+      const resorted = [cameraOn, ...participants.slice(0, 4)];
+      rerender(hookProps(resorted));
+
+      expect(result.current.pageParticipants).toEqual(resorted);
+    }
+  );
+
   it('promotes a page-2 participant who starts speaking onto page 1 (gridSize 6 + extra users)', () => {
-    useCurrentSpeakerMock.mockReturnValue(null);
     const initialParticipants = getMockedParticipants(8);
     const { store } = configureStore({
       initialState: {
@@ -391,13 +606,7 @@ describe('useCinemaViewParticipantsOrdering', () => {
         },
       },
     });
-    const { result, rerender } = renderHookWithProviders(
-      (props: HookProps) => useCinemaViewParticipantsOrdering(props.participants),
-      {
-        store,
-        options: { initialProps: { participants: initialParticipants } },
-      }
-    );
+    const { result, rerender } = renderOrderedParticipants(hookProps(initialParticipants), { store });
     // Page 1 initially holds the first 6 participants; p6 and p7 are on page 2.
     expect(result.current.pageParticipants).toHaveLength(6);
     expect(result.current.pageParticipants).not.toContainEqual(initialParticipants[7]);
@@ -405,7 +614,7 @@ describe('useCinemaViewParticipantsOrdering', () => {
     // p7 (page 2) starts speaking, but is not the current/pinned speaker.
     const updatedParticipants = initialParticipants.map((participant) => ({ ...participant }));
     updatedParticipants[7].lastSpokeAt = createLastSpokenAtTestDate(5);
-    rerender({ participants: updatedParticipants });
+    rerender(hookProps(updatedParticipants));
 
     // p7 is promoted onto page 1, displacing the longest-inactive page-1 slot (p0,
     // the earliest joiner with no activity).
@@ -414,13 +623,12 @@ describe('useCinemaViewParticipantsOrdering', () => {
   });
 
   it('promotes a camera-on participant from page > 1 onto the first spot on page 1', () => {
-    useCurrentSpeakerMock.mockReturnValue(null);
     const participants = getMockedParticipants(20);
     // page 1 (indices 0..8): nobody spoke, nobody has a camera on -> all valid swap targets.
     // outside page 1 (indices 9..19): index 12 is camera-on, the rest are camera-off.
     participants[12].isCameraEnabled = true;
     const { store } = configureStore(SHARED_INITIAL_STATE);
-    const { result } = renderHookWithProviders(() => useCinemaViewParticipantsOrdering(participants), { store });
+    const { result } = renderOrderedParticipants(hookProps(participants), { store });
     // The camera-on candidate replaces the earliest joiner without activity (p0) and
     // therefore lands on the first spot of page 1.
     expect(result.current.pageParticipants[0]).toEqual(participants[12]);
@@ -432,7 +640,6 @@ describe('useCinemaViewParticipantsOrdering', () => {
   });
 
   it('does not promote a camera-on candidate when every page-1 participant is more recently active than the candidate', () => {
-    useCurrentSpeakerMock.mockReturnValue(null);
     const participants = getMockedParticipants(20);
     // All page-1 participants have a camera on and joined later than the candidate.
     // Their inactivity scores (= joinedAt, since none of them spoke) are therefore all
@@ -445,13 +652,12 @@ describe('useCinemaViewParticipantsOrdering', () => {
     // page-1 participant -> swap would demote a more recently active slot.
     participants[12].joinedAt = '2023-01-01T00:00:00Z';
     const { store } = configureStore(SHARED_INITIAL_STATE);
-    const { result } = renderHookWithProviders(() => useCinemaViewParticipantsOrdering(participants), { store });
+    const { result } = renderOrderedParticipants(hookProps(participants), { store });
     expect(result.current.pageParticipants).not.toContainEqual(participants[12]);
     expect(result.current.pageParticipants).toEqual(participants.slice(0, 9));
   });
 
   it('promotes a camera-on candidate by displacing the longest-inactive page-1 participant even if they spoke before', () => {
-    useCurrentSpeakerMock.mockReturnValue(null);
     const participants = getMockedParticipants(20);
     // All page-1 participants spoke at increasing times. p12 turns the camera on
     // *after* the latest of these speak events, so its inactivity score (joinedAt)
@@ -463,7 +669,7 @@ describe('useCinemaViewParticipantsOrdering', () => {
     participants[12].isCameraEnabled = true;
     participants[12].joinedAt = '2024-01-01T10:00:00Z';
     const { store } = configureStore(SHARED_INITIAL_STATE);
-    const { result } = renderHookWithProviders(() => useCinemaViewParticipantsOrdering(participants), { store });
+    const { result } = renderOrderedParticipants(hookProps(participants), { store });
     expect(result.current.pageParticipants[0]).toEqual(participants[12]);
     expect(result.current.pageParticipants).not.toContainEqual(participants[0]);
   });
@@ -472,26 +678,18 @@ describe('useCinemaViewParticipantsOrdering', () => {
     const participants = getMockedParticipants(20);
     participants[12].lastSpokeAt = new Date();
     participants[15].isCameraEnabled = true; // camera-on candidate outside page 1
-    useCurrentSpeakerMock.mockReturnValue(participants[12].identity);
     const { store } = configureStore(SHARED_INITIAL_STATE);
-    const { result } = renderHookWithProviders(() => useCinemaViewParticipantsOrdering(participants), { store });
+    const { result } = renderOrderedParticipants(hookProps(participants, participants[12]), { store });
     expect(result.current.pageParticipants).toContainEqual(participants[12]);
     expect(result.current.pageParticipants).toContainEqual(participants[15]);
   });
 
   it('does not resort the page when a previously promoted camera-on participant turns their camera off', () => {
-    useCurrentSpeakerMock.mockReturnValue(null);
     const initialParticipants = getMockedParticipants(11);
     // p10 starts with camera on -> promoted to position 0 on first render.
     initialParticipants[10].isCameraEnabled = true;
     const { store } = configureStore(SHARED_INITIAL_STATE);
-    const { result, rerender } = renderHookWithProviders(
-      (props: HookProps) => useCinemaViewParticipantsOrdering(props.participants),
-      {
-        store,
-        options: { initialProps: { participants: initialParticipants } },
-      }
-    );
+    const { result, rerender } = renderOrderedParticipants(hookProps(initialParticipants), { store });
     expect(result.current.pageParticipants[0]).toEqual(initialParticipants[10]);
 
     // p10 turns the camera off. The score (`lastSpokeAt ?? joinedAt`) is unchanged, so
@@ -499,7 +697,7 @@ describe('useCinemaViewParticipantsOrdering', () => {
     // participants on page 1.
     const updatedParticipants = initialParticipants.map((participant) => ({ ...participant }));
     updatedParticipants[10].isCameraEnabled = false;
-    rerender({ participants: updatedParticipants });
+    rerender(hookProps(updatedParticipants));
     expect(result.current.pageParticipants[0]).toEqual(updatedParticipants[10]);
     expect(result.current.pageParticipants).toHaveLength(9);
   });
@@ -510,7 +708,6 @@ describe('useCinemaViewParticipantsOrdering', () => {
     // never-spoken participant, by score). The displaced participant must STAY on page
     // 2 across subsequent renders -- they must not "drop in again" and replace a
     // spoken-but-camera-off participant.
-    useCurrentSpeakerMock.mockReturnValue(null);
     const initialParticipants = getMockedParticipants(6);
     initialParticipants[0].lastSpokeAt = createLastSpokenAtTestDate(1);
     initialParticipants[1].lastSpokeAt = createLastSpokenAtTestDate(2);
@@ -527,13 +724,7 @@ describe('useCinemaViewParticipantsOrdering', () => {
         },
       },
     });
-    const { result, rerender } = renderHookWithProviders(
-      (props: HookProps) => useCinemaViewParticipantsOrdering(props.participants),
-      {
-        store,
-        options: { initialProps: { participants: initialParticipants } },
-      }
-    );
+    const { result, rerender } = renderOrderedParticipants(hookProps(initialParticipants), { store });
     expect(result.current.pageParticipants).toHaveLength(6);
 
     // 7th participant turns the camera on.
@@ -546,7 +737,7 @@ describe('useCinemaViewParticipantsOrdering', () => {
     updatedParticipants[5].isCameraEnabled = true;
     updatedParticipants[6].isCameraEnabled = true;
 
-    rerender({ participants: updatedParticipants });
+    rerender(hookProps(updatedParticipants));
     // Page-1 inactivity scores:
     //   p0..p2 = spoken June 01:00..03:00.
     //   p3..p5 = camera-on, score = activation timestamp at hook mount (much more
@@ -565,7 +756,7 @@ describe('useCinemaViewParticipantsOrdering', () => {
     // Trigger an unrelated re-render (no state change). The displaced p0 must NOT
     // come back: its `lastSpokeAt` is the oldest in the room, so the score check in
     // Step 2 prevents any swap target from being more inactive than them.
-    rerender({ participants: updatedParticipants.map((p) => ({ ...p })) });
+    rerender(hookProps(updatedParticipants.map((p) => ({ ...p }))));
     expect(result.current.pageParticipants).not.toContainEqual(updatedParticipants[0]);
     expect(result.current.pageParticipants.map((p) => p.identity)).toEqual(pageAfterFirstSwap.map((p) => p.identity));
   });
@@ -576,14 +767,10 @@ describe('useCinemaViewParticipantsOrdering', () => {
       // visible thumbs, a participant who becomes active while sitting beyond the
       // visible window must move to the FRONT (into view), not merely swap one
       // position with an adjacent idle participant.
-      useCurrentSpeakerMock.mockReturnValue(null);
       const participants = getMockedParticipants(20);
       participants[15].isCameraEnabled = true;
       const { store } = configureStore(SHARED_INITIAL_STATE);
-      const { result } = renderHookWithProviders(
-        () => useCinemaViewParticipantsOrdering(participants, { unbounded: true }),
-        { store }
-      );
+      const { result } = renderOrderedParticipants(hookProps(participants), { store, unbounded: true });
       // p15 (the only active participant) floats to the very front of the strip.
       expect(result.current.orderedParticipants[0]).toEqual(participants[15]);
       // Every idle participant keeps their reconciled relative order behind p15.
@@ -593,7 +780,6 @@ describe('useCinemaViewParticipantsOrdering', () => {
     });
 
     it('orders multiple active participants by most-recent activity first', () => {
-      useCurrentSpeakerMock.mockReturnValue(null);
       const participants = getMockedParticipants(20);
       // Three participants spoke at different times; the most recent should be
       // first in the strip, the oldest last among the active group.
@@ -601,10 +787,7 @@ describe('useCinemaViewParticipantsOrdering', () => {
       participants[5].lastSpokeAt = createLastSpokenAtTestDate(3);
       participants[18].lastSpokeAt = createLastSpokenAtTestDate(2);
       const { store } = configureStore(SHARED_INITIAL_STATE);
-      const { result } = renderHookWithProviders(
-        () => useCinemaViewParticipantsOrdering(participants, { unbounded: true }),
-        { store }
-      );
+      const { result } = renderOrderedParticipants(hookProps(participants), { store, unbounded: true });
       expect(result.current.orderedParticipants[0]).toEqual(participants[5]); // 03:00 (newest)
       expect(result.current.orderedParticipants[1]).toEqual(participants[18]); // 02:00
       expect(result.current.orderedParticipants[2]).toEqual(participants[10]); // 01:00 (oldest active)
@@ -619,30 +802,25 @@ describe('useCinemaViewParticipantsOrdering', () => {
       // Speaker sits at index 17, well past `cinemaGridSize` (= 9). In unbounded
       // mode the speaker, being active, floats to the very front of the strip.
       participants[17].lastSpokeAt = createLastSpokenAtTestDate(5);
-      useCurrentSpeakerMock.mockReturnValue(participants[17].identity);
       const { store } = configureStore(SHARED_INITIAL_STATE);
-      const { result } = renderHookWithProviders(
-        () => useCinemaViewParticipantsOrdering(participants, { unbounded: true }),
-        { store }
-      );
+      const { result } = renderOrderedParticipants(hookProps(participants, participants[17]), {
+        store,
+        unbounded: true,
+      });
       expect(result.current.orderedParticipants[0]).toEqual(participants[17]);
     });
 
     it('keeps reordering even when the cinema-grid pagination is on a non-first page', () => {
-      // ThumbsRow renders independently of the cinema-grid pagination. Make the
+      // Filmstrip renders independently of the cinema-grid pagination. Make the
       // shared `selectPaginationPageState` return a non-first page (which would
       // suppress all reordering in paginated mode) and verify that unbounded mode
       // still floats the camera-on participant to the front.
       selectPaginationPageStateMock.mockReturnValue(2);
       try {
-        useCurrentSpeakerMock.mockReturnValue(null);
         const participants = getMockedParticipants(20);
         participants[12].isCameraEnabled = true;
         const { store } = configureStore(SHARED_INITIAL_STATE);
-        const { result } = renderHookWithProviders(
-          () => useCinemaViewParticipantsOrdering(participants, { unbounded: true }),
-          { store }
-        );
+        const { result } = renderOrderedParticipants(hookProps(participants), { store, unbounded: true });
         expect(result.current.orderedParticipants[0]).toEqual(participants[12]);
       } finally {
         selectPaginationPageStateMock.mockReturnValue(1);
