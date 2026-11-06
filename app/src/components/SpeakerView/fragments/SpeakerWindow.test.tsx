@@ -2,10 +2,11 @@
 //
 // SPDX-License-Identifier: EUPL-1.2
 import { screen } from '@testing-library/react';
+import { RemoteParticipant } from 'livekit-client';
 import { PropsWithChildren } from 'react';
 
 import { useCinemaViewParticipants } from '../../../hooks/useCinemaViewParticipants';
-import { renderWithProviders, mockStore, mockedParticipant } from '../../../utils/testUtils';
+import { renderWithProviders, mockStore, mockedLivekitParticipant, mockedParticipant } from '../../../utils/testUtils';
 import SpeakerWindow from './SpeakerWindow';
 
 vi.mock('@livekit/components-react', () => ({
@@ -43,5 +44,19 @@ describe('SpeakerWindow', () => {
     renderWithProviders(<SpeakerWindowWithParticipants />, { store, provider: { mui: true } });
 
     expect(screen.getByTestId('participantWindow')).toBeInTheDocument();
+  });
+
+  it('renders no participant window without current speaker, even if LiveKit still reports participants', () => {
+    const { store } = mockStore(0);
+    const remoteParticipant = mockedLivekitParticipant(0) as unknown as RemoteParticipant;
+    renderWithProviders(
+      <SpeakerWindow
+        cinemaViewParticipants={[]}
+        remoteParticipantsMap={new Map([[remoteParticipant.identity, remoteParticipant]])}
+      />,
+      { store, provider: { mui: true } }
+    );
+
+    expect(screen.queryByTestId('participantWindow')).not.toBeInTheDocument();
   });
 });

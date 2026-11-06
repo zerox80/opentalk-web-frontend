@@ -47,9 +47,7 @@ const SpeakerWindow = ({
       return new Participant(currentSpeakerId, currentSpeakerId, speaker?.displayName ?? '');
     }
 
-    // Smooth out the transition between grid and speaker view by showing the first available participant
-    const firstRemote = remoteParticipantsMap.values().next();
-    return firstRemote.done ? undefined : firstRemote.value;
+    return undefined;
   })();
 
   // Fit a 16:9 box entirely within the available area (contain), preserving the
