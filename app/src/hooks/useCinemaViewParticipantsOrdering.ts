@@ -5,10 +5,14 @@ import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 
 import { MAX_GRID_TILES_DESKTOP, MAX_GRID_TILES_MOBILE } from '../constants';
 import { CinemaViewSortOrder } from '../store/slices/common';
-import { selectCinemaGridSize, selectCinemaViewOrder, selectPaginationPageState } from '../store/slices/uiSlice';
+import {
+  selectCinemaGridSize,
+  selectCinemaViewOrder,
+  selectPaginationPageState,
+  selectPinnedConnectionIdentifier,
+} from '../store/slices/uiSlice';
 import { ConnectionId, ConnectionIdentifier, ParticipantId } from '../types';
 import { constructConnectionIdentifier } from '../utils/constructConnectionIdentifier';
-import { useCurrentSpeaker } from './useCurrentSpeaker';
 import { useAppSelector } from './useCustomRedux';
 import { useIsMobile } from './useMediaQuery';
 
@@ -17,6 +21,7 @@ type CinemaViewParticipantForOrdering = {
   connections: ConnectionId[];
   joinedAt: string;
   lastSpokeAt?: Date;
+  isSpeaking?: boolean;
   isCameraEnabled?: boolean;
 };
 
@@ -41,6 +46,8 @@ type PersistedOrderingState = {
   orderedKeys: ConnectionIdentifier[];
   sortOrder: unknown;
   cameraActivationAt: Map<ConnectionIdentifier, number>;
+  activityAt: Map<ConnectionIdentifier, number>;
+  pageSize: number;
 };
 
 type ParticipantsIndexingResult<T extends CinemaViewParticipantForOrdering> = {
@@ -145,12 +152,11 @@ const orderStripByActivity = <T extends CinemaViewParticipantForOrdering>(
     .map((entry) => entry.key);
 };
 
-// Cinema-grid ordering: keep the grid tiles stable by only swapping participants
-// onto the first page instead of re-sorting everything
 const orderGridByPriority = <T extends CinemaViewParticipantForOrdering>(
   order: ConnectionIdentifier[],
   participantsByKey: Map<ConnectionIdentifier, T>,
   cameraActivationAt: Map<ConnectionIdentifier, number>,
+  newlyActiveKeys: Set<ConnectionIdentifier>,
   currentSpeaker: ConnectionIdentifier | null | undefined,
   maxGridTiles: number
 ): ConnectionIdentifier[] => {
@@ -198,14 +204,10 @@ const orderGridByPriority = <T extends CinemaViewParticipantForOrdering>(
     }
   }
 
-  // Pass 2: promote other active participants from later pages
+  // Pass 2: promote newly active participants from later pages
   for (let i = firstPageLimit; i < workingOrder.length; i++) {
     const candidateKey = workingOrder[i];
-    if (candidateKey === currentSpeaker) {
-      continue;
-    }
-    const candidate = participantsByKey.get(candidateKey);
-    if (!candidate?.isCameraEnabled && !candidate?.lastSpokeAt) {
+    if (candidateKey === currentSpeaker || !newlyActiveKeys.has(candidateKey)) {
       continue;
     }
     const { index, score } = longestInactivePageOneSlot(workingOrder);
@@ -222,6 +224,8 @@ export type CinemaViewParticipantsOrderingOptions = {
   // When true, ordering is computed for a single, scrollable strip (the
   // SpeakerView `ThumbsRow`) instead of the paginated cinema grid
   unbounded?: boolean;
+  currentSpeakerId?: string;
+  suspendReordering?: boolean;
 };
 
 /**
@@ -235,12 +239,18 @@ export function useCinemaViewParticipantsOrdering<T extends CinemaViewParticipan
   options?: CinemaViewParticipantsOrderingOptions
 ) {
   const unbounded = options?.unbounded === true;
+  const suspendReordering = options?.suspendReordering === true;
   const [hookInstanceId] = useState(() => `useCinemaViewParticipantsOrdering-${hookInstanceCounter++}`);
   const { participantKeys, participantsByKey } = useMemo(
     () => indexParticipantsForOrdering(participants),
     [participants]
   );
-  const currentSpeaker = useCurrentSpeaker().currentSpeakerId;
+  const currentSpeaker = options?.currentSpeakerId as ConnectionIdentifier | undefined;
+  const pinnedConnectionIdentifier = useAppSelector(selectPinnedConnectionIdentifier);
+  const featuredParticipant = currentSpeaker ? participantsByKey.get(currentSpeaker) : undefined;
+  const priorityConnectionIdentifier =
+    pinnedConnectionIdentifier ??
+    (featuredParticipant?.isSpeaking && featuredParticipant.lastSpokeAt ? currentSpeaker : undefined);
 
   const currentPage = useAppSelector(selectPaginationPageState);
   const selectedGridSize = useAppSelector(selectCinemaGridSize);
@@ -258,12 +268,13 @@ export function useCinemaViewParticipantsOrdering<T extends CinemaViewParticipan
     };
   }, [hookInstanceId]);
 
-  const { orderedKeys, cameraActivationAt } = useMemo(() => {
+  const { orderedKeys, cameraActivationAt, activityAt } = useMemo(() => {
     const persistedState = persistedOrderByHookInstance.get(hookInstanceId);
+    const isActivityFirst = cinemaViewOrder === CinemaViewSortOrder.ActivityFirst;
     const isSortOrderChanged = persistedState?.sortOrder !== cinemaViewOrder;
 
     const nextOrder =
-      persistedState && !isSortOrderChanged
+      isActivityFirst && persistedState && !isSortOrderChanged
         ? reconcileOrder(persistedState.orderedKeys, participantKeys)
         : participantKeys;
 
@@ -273,26 +284,58 @@ export function useCinemaViewParticipantsOrdering<T extends CinemaViewParticipan
       persistedState?.cameraActivationAt,
       readNow()
     );
+    // A changed page size redefines which slots exist, so membership is re-evaluated.
+    // A departure only closes the gap, which keeps the remaining tiles in place.
+    const resetActivity = isSortOrderChanged || persistedState?.pageSize !== maxGridTiles;
+    const previousActivityAt = resetActivity ? undefined : persistedState?.activityAt;
 
-    const isActivityFirst = cinemaViewOrder === CinemaViewSortOrder.ActivityFirst;
-    if (!isActivityFirst || (!unbounded && currentPageIndex !== 0)) {
-      return { orderedKeys: nextOrder, cameraActivationAt: computedCameraActivationAt };
+    if (!isActivityFirst || unbounded || currentPageIndex !== 0 || suspendReordering) {
+      return {
+        orderedKeys:
+          isActivityFirst && unbounded
+            ? orderStripByActivity(nextOrder, participantsByKey, computedCameraActivationAt)
+            : nextOrder,
+        cameraActivationAt: computedCameraActivationAt,
+        activityAt: previousActivityAt ?? new Map(),
+      };
     }
 
-    const reordered = unbounded
-      ? orderStripByActivity(nextOrder, participantsByKey, computedCameraActivationAt)
-      : orderGridByPriority(nextOrder, participantsByKey, computedCameraActivationAt, currentSpeaker, maxGridTiles);
+    const computedActivityAt = new Map(
+      nextOrder.map((key) => [
+        key,
+        Math.max(
+          participantsByKey.get(key)?.lastSpokeAt?.getTime() ?? Number.NEGATIVE_INFINITY,
+          computedCameraActivationAt.get(key) ?? Number.NEGATIVE_INFINITY
+        ),
+      ])
+    );
+    const newlyActiveKeys = new Set(
+      nextOrder.filter(
+        (key) =>
+          (computedActivityAt.get(key) ?? Number.NEGATIVE_INFINITY) >
+          (previousActivityAt?.get(key) ?? Number.NEGATIVE_INFINITY)
+      )
+    );
+    const reordered = orderGridByPriority(
+      nextOrder,
+      participantsByKey,
+      computedCameraActivationAt,
+      newlyActiveKeys,
+      priorityConnectionIdentifier,
+      maxGridTiles
+    );
 
-    return { orderedKeys: reordered, cameraActivationAt: computedCameraActivationAt };
+    return { orderedKeys: reordered, cameraActivationAt: computedCameraActivationAt, activityAt: computedActivityAt };
   }, [
     participantKeys,
     participantsByKey,
     hookInstanceId,
     cinemaViewOrder,
-    currentSpeaker,
+    priorityConnectionIdentifier,
     maxGridTiles,
     currentPageIndex,
     unbounded,
+    suspendReordering,
   ]);
 
   useLayoutEffect(() => {
@@ -300,8 +343,10 @@ export function useCinemaViewParticipantsOrdering<T extends CinemaViewParticipan
       orderedKeys,
       sortOrder: cinemaViewOrder,
       cameraActivationAt,
+      activityAt,
+      pageSize: maxGridTiles,
     });
-  }, [hookInstanceId, orderedKeys, cinemaViewOrder, cameraActivationAt]);
+  }, [hookInstanceId, orderedKeys, cinemaViewOrder, cameraActivationAt, activityAt, maxGridTiles]);
 
   const pageStartIndex = currentPageIndex * maxGridTiles;
   const pageEndIndex = (currentPageIndex + 1) * maxGridTiles;

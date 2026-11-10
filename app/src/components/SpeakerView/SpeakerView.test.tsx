@@ -19,7 +19,7 @@ vi.mock('./fragments/ThumbsRow', () => ({
 describe('SpeakerView', () => {
   it('renders SpeakerView correctly', () => {
     const { store } = mockStore(0);
-    renderWithProviders(<SpeakerView />, { store });
+    renderWithProviders(<SpeakerView cinemaViewParticipants={[]} remoteParticipantsMap={new Map()} />, { store });
 
     // Initial elements appear
     expect(screen.getByTestId('SpeakerView-Container')).toBeInTheDocument();

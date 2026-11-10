@@ -6,7 +6,7 @@ import { Stack, styled } from '@mui/material';
 import { Participant } from 'livekit-client';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
-import { useCinemaViewParticipants } from '../../../hooks/useCinemaViewParticipants';
+import type { useCinemaViewParticipants } from '../../../hooks/useCinemaViewParticipants';
 import { useCinemaViewParticipantsOrdering } from '../../../hooks/useCinemaViewParticipantsOrdering';
 import { ConnectionIdentifier } from '../../../types';
 import { constructConnectionIdentifier } from '../../../utils/constructConnectionIdentifier';
@@ -21,14 +21,22 @@ const ThumbsHolder = styled(Stack, {
   width: '100%',
 }));
 
-export interface ThumbsProps {
+export type ThumbsProps = ReturnType<typeof useCinemaViewParticipants> & {
   thumbWidth: number;
   thumbsPerWindow: number;
-}
+};
 
-const ThumbsRow = ({ thumbWidth, thumbsPerWindow }: ThumbsProps) => {
-  const { cinemaViewParticipants, remoteParticipantsMap, currentSpeakerId } = useCinemaViewParticipants();
-  const { orderedParticipants } = useCinemaViewParticipantsOrdering(cinemaViewParticipants, { unbounded: true });
+const ThumbsRow = ({
+  thumbWidth,
+  thumbsPerWindow,
+  cinemaViewParticipants,
+  remoteParticipantsMap,
+  currentSpeakerId,
+}: ThumbsProps) => {
+  const { orderedParticipants } = useCinemaViewParticipantsOrdering(cinemaViewParticipants, {
+    unbounded: true,
+    currentSpeakerId,
+  });
   const [fallbackParticipantCache] = useState(() => new Map<ConnectionIdentifier, Participant>());
 
   useEffect(() => {

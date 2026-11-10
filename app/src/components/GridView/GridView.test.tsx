@@ -4,6 +4,8 @@
 import { screen } from '@testing-library/react';
 import { PropsWithChildren } from 'react';
 
+import { useCinemaViewParticipants } from '../../hooks/useCinemaViewParticipants';
+import { useCinemaViewParticipantsOrdering } from '../../hooks/useCinemaViewParticipantsOrdering';
 import { renderWithProviders, mockStore, mockedParticipant } from '../../utils/testUtils';
 import GridView from './GridView';
 
@@ -28,10 +30,16 @@ vi.mock('@livekit/components-react', async (importOriginal) => {
   };
 });
 
+const GridWithParticipants = () => {
+  const { cinemaViewParticipants, remoteParticipantsMap, currentSpeakerId } = useCinemaViewParticipants();
+  const { pageParticipants } = useCinemaViewParticipantsOrdering(cinemaViewParticipants, { currentSpeakerId });
+  return <GridView participants={pageParticipants} remoteParticipantsMap={remoteParticipantsMap} />;
+};
+
 describe('GridView', () => {
   it('render GridView', () => {
     const { store } = mockStore(1);
-    renderWithProviders(<GridView />, { store });
+    renderWithProviders(<GridWithParticipants />, { store });
 
     expect(screen.getByTestId('gridCell')).toBeVisible();
   });
