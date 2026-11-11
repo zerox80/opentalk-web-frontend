@@ -27,9 +27,9 @@ import {
 } from '../../commonComponents';
 import { DISPLAY_NAME_MAX_CHARACTERS } from '../../constants';
 import { useAppDispatch, useAppSelector } from '../../hooks';
+import { useAuthActions } from '../../hooks/useAuthActions';
 import { useDisplayName } from '../../hooks/useDisplayName';
 import useNavigateToHome from '../../hooks/useNavigateToHome';
-import { useSwitchAccount } from '../../hooks/useSwitchAccount';
 import { useUpdateDocumentTitle } from '../../hooks/useUpdateDocumentTitle';
 import log from '../../logger';
 import { ConnectionState } from '../../modules/WebRTC/ConferenceRoom';
@@ -145,7 +145,9 @@ const LobbyView = () => {
   const { data } = useGetMeQuery(undefined, { skip: !isLoggedIn });
   const navigateToHome = useNavigateToHome();
   const navigate = useNavigate();
-  const { signIn, switchAccount, isSwitchingAccount } = useSwitchAccount();
+  const { signIn, signOut } = useAuthActions();
+  const handleSignIn = () => signIn(undefined, { keepInHistory: true });
+  const handleSignOut = () => signOut(window.location.href);
 
   const { roomId } = useParams<'roomId'>() as {
     roomId: RoomId;
@@ -262,7 +264,7 @@ const LobbyView = () => {
 
   const hasInitiatedConnect = useRef(false);
   useEffect(() => {
-    if (hasInitiatedConnect.current || isRoomDataLoading || !roomData || isSwitchingAccount) {
+    if (hasInitiatedConnect.current || isRoomDataLoading || !roomData) {
       return;
     }
     // On successful hangup the connection state will be `Left`
@@ -281,15 +283,7 @@ const LobbyView = () => {
     }
     hasInitiatedConnect.current = true;
     void openLobbyConnection();
-  }, [
-    isRoomDataLoading,
-    roomData,
-    connectionState,
-    openLobbyConnection,
-    isPasswordRequired,
-    isRoomDeleted,
-    isSwitchingAccount,
-  ]);
+  }, [isRoomDataLoading, roomData, connectionState, openLobbyConnection, isPasswordRequired, isRoomDeleted]);
 
   const formik = useFormik({
     initialValues: {
@@ -322,7 +316,7 @@ const LobbyView = () => {
       ? t('joinform-join-as-guest')
       : t('joinform-enter-now');
 
-  if (isRoomDataLoading || isSwitchingAccount) {
+  if (isRoomDataLoading) {
     return <SuspenseLoading />;
   }
 
@@ -333,7 +327,7 @@ const LobbyView = () => {
     return (
       <>
         <Container>
-          <LobbyAccessDeniedSignIn onSignIn={signIn} />
+          <LobbyAccessDeniedSignIn onSignIn={handleSignIn} />
         </Container>
         <ImprintContainer />
       </>
@@ -345,7 +339,7 @@ const LobbyView = () => {
     return (
       <>
         <Container>
-          <LobbyAccessDeniedNotInvited displayName={data?.displayName} onSwitchAccount={switchAccount} />
+          <LobbyAccessDeniedNotInvited displayName={data?.displayName} onSignOut={handleSignOut} />
         </Container>
         <ImprintContainer />
       </>
@@ -407,7 +401,7 @@ const LobbyView = () => {
                   disabled={isDisplayNameFieldDisabled || Boolean(lobbyDisplayName)}
                 />
               </ConditionalToolTip>
-              <AccountAction isLoggedIn={isLoggedIn} onSignIn={signIn} onSwitchAccount={switchAccount} />
+              <AccountAction isLoggedIn={isLoggedIn} onSignIn={handleSignIn} onSignOut={handleSignOut} />
             </NameFieldContainer>
           </Stack>
         </SelfTest>

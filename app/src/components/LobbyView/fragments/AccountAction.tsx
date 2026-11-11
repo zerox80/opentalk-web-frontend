@@ -14,24 +14,18 @@ const Container = styled(Box)(({ theme }) => ({
 interface AccountActionProps {
   isLoggedIn: boolean;
   onSignIn: () => void;
-  onSwitchAccount: () => void;
+  onSignOut: () => void;
 }
 
-const AccountAction = ({ isLoggedIn, onSignIn, onSwitchAccount }: AccountActionProps) => {
+const AccountAction = ({ isLoggedIn, onSignIn, onSignOut }: AccountActionProps) => {
   const { t } = useTranslation();
 
   return (
     <Container>
       <Typography variant="body2">
         {isLoggedIn ? (
-          <Link
-            component="button"
-            type="button"
-            color="inherit"
-            onClick={onSwitchAccount}
-            sx={{ verticalAlign: 'baseline' }}
-          >
-            {t('lobby-switch-account')}
+          <Link component="button" type="button" color="inherit" onClick={onSignOut} sx={{ verticalAlign: 'baseline' }}>
+            {t('lobby-sign-out')}
           </Link>
         ) : (
           <>

@@ -1,11 +1,11 @@
 import { createContext, useContext } from 'react';
 
-import { AuthAdapterConfiguration, AuthenticationProviderUrls } from './authAdapter';
+import { AuthAdapterConfiguration, AuthenticationProviderUrls, SignInOptions } from './authAdapter';
 
 export const AuthContext = createContext<AuthContextValues | undefined>(undefined);
 export interface AuthContextValues {
   configuration: AuthAdapterConfiguration;
-  signIn: (redirectUrl?: string, codeChallenge?: string) => Promise<void>;
+  signIn: (redirectUrl?: string, options?: SignInOptions) => Promise<void>;
   signOut: (signOutRedirectUrl?: string) => void;
   openidConfig?: AuthenticationProviderUrls;
   getBaseUrl: () => string;

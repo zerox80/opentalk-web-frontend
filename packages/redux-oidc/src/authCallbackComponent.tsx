@@ -33,7 +33,7 @@ const AuthCallbackComponent = ({ children, redirectUrl = '/' }: AuthCallbackCont
     }
 
     if (isAuthenticated) {
-      navigate(auth.getSavedRedirectUrl() || redirectUrl);
+      navigate(auth.getSavedRedirectUrl() || redirectUrl, { replace: true });
       return;
     }
 

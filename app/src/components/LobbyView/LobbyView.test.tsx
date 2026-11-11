@@ -12,14 +12,11 @@ import {
   enterRoom as enterRoomCommand,
   enterWaitingRoom as enterWaitingRoomCommand,
 } from '../../api/types/outgoing/core';
-import { SWITCH_ACCOUNT_STORAGE_KEY } from '../../hooks/useSwitchAccount';
-import log from '../../logger';
 import { ConnectionState } from '../../modules/WebRTC/ConferenceRoom';
 import { startRoom } from '../../store/commonActions';
 import { joinedLobby } from '../../store/slices/roomSlice';
 import { setDisplayName } from '../../store/slices/userSlice';
 import { ParticipationKind, Role } from '../../types/common';
-import { navigateTo } from '../../utils/navigation';
 import { renderWithProviders, configureStore } from '../../utils/testUtils';
 import LobbyView from './LobbyView';
 
@@ -438,7 +435,7 @@ describe('LobbyView guest join (not logged in)', () => {
   });
 });
 
-describe('LobbyView switch account', () => {
+describe('LobbyView sign in and sign out', () => {
   const setupStore = (authState: 'authorized' | 'anonymous') =>
     configureStore({
       initialState: {
@@ -448,11 +445,8 @@ describe('LobbyView switch account', () => {
       },
     });
 
-  const setupLobby = (store: ReturnType<typeof configureStore>['store'], signInError?: Error) => {
+  const setupLobby = (store: ReturnType<typeof configureStore>['store']) => {
     const auth = { signIn: vi.fn(() => Promise.resolve()), signOut: vi.fn() };
-    if (signInError) {
-      auth.signIn.mockRejectedValue(signInError);
-    }
     renderWithProviders(
       <AuthContext.Provider value={auth as never}>
         <MemoryRouter initialEntries={['/room/room-id']}>
@@ -470,68 +464,32 @@ describe('LobbyView switch account', () => {
     vi.resetAllMocks();
   });
 
-  it('shows the switch account link below the name field for a logged in user', () => {
+  it('shows the sign out link below the name field for a logged in user', () => {
     const { store } = setupStore('authorized');
     setupLobby(store);
 
     const form = screen.getByRole('form', { name: 'joinform-title' });
-    expect(within(form).getByRole('button', { name: 'lobby-switch-account' })).toBeInTheDocument();
+    expect(within(form).getByRole('button', { name: 'lobby-sign-out' })).toBeInTheDocument();
   });
 
-  it('does not show the switch account link for a user who is not logged in', () => {
+  it('does not show the sign out link for a user who is not logged in', () => {
     const { store } = setupStore('anonymous');
     setupLobby(store);
 
-    expect(screen.queryByRole('button', { name: 'lobby-switch-account' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'lobby-sign-out' })).not.toBeInTheDocument();
   });
 
-  it('signs out without submitting the join form when switching the account', async () => {
+  it('signs out returning to the lobby without submitting the join form', async () => {
     const { store, dispatchSpy } = setupStore('authorized');
     const user = userEvent.setup({ delay: null });
     const auth = setupLobby(store);
 
-    await user.click(screen.getByRole('button', { name: 'lobby-switch-account' }));
+    await user.click(screen.getByRole('button', { name: 'lobby-sign-out' }));
 
-    expect(auth.signOut).toHaveBeenCalledOnce();
-    expect(sessionStorage.getItem(SWITCH_ACCOUNT_STORAGE_KEY)).toBe('true');
+    // The lobby is shown again afterwards, with the options for a user who is not logged in
+    expect(auth.signOut).toHaveBeenCalledExactlyOnceWith(window.location.href);
+    expect(auth.signIn).not.toHaveBeenCalled();
     expect(dispatchSpy).not.toHaveBeenCalledWith(enterRoomCommand.action({ displayName: 'Test' }));
-  });
-
-  it('starts the sign in without opening a guest connection after signing out to switch the account', async () => {
-    const { store } = configureStore({
-      initialState: {
-        auth: { state: 'anonymous' },
-        user: { role: Role.User, participantKind: ParticipationKind.Guest },
-        room: { invite: {}, connectionState: ConnectionState.Setup },
-      },
-    });
-    sessionStorage.setItem(SWITCH_ACCOUNT_STORAGE_KEY, 'true');
-    const auth = setupLobby(store);
-
-    await waitFor(() => expect(auth.signIn).toHaveBeenCalledExactlyOnceWith());
-    expect(startRoom).not.toHaveBeenCalled();
-    expect(screen.queryByPlaceholderText('lobby-name-placeholder')).not.toBeInTheDocument();
-  });
-
-  it('keeps the guest connection closed when switching accounts fails', async () => {
-    const error = new Error('unavailable');
-    const logError = vi.spyOn(log, 'error').mockImplementation(() => undefined);
-    setRoomEventInfo({ isInvited: false });
-    const { store } = configureStore({
-      initialState: {
-        auth: { state: 'anonymous' },
-        room: { connectionState: ConnectionState.Setup },
-      },
-    });
-    sessionStorage.setItem(SWITCH_ACCOUNT_STORAGE_KEY, 'true');
-    setupLobby(store, error);
-
-    await waitFor(() => expect(navigateTo).toHaveBeenCalledExactlyOnceWith('/server-issue'));
-    expect(logError).toHaveBeenCalledExactlyOnceWith('failed to signIn:', error);
-    expect(startRoom).not.toHaveBeenCalled();
-    expect(screen.queryByTestId('self-test')).not.toBeInTheDocument();
-    expect(sessionStorage.getItem(SWITCH_ACCOUNT_STORAGE_KEY)).toBeNull();
-    logError.mockRestore();
   });
 
   it('shows the sign in hint below the name field for a user who is not logged in', () => {
@@ -557,8 +515,9 @@ describe('LobbyView switch account', () => {
 
     await user.click(screen.getByRole('button', { name: 'dashboard-sign-in' }));
 
-    // Without a redirect url the current location (the room lobby) is saved as the target after signing in
-    expect(auth.signIn).toHaveBeenCalledExactlyOnceWith();
+    // Without a redirect url the current location (the room lobby) is saved as the target after signing in.
+    // The lobby stays in the history, so going back from the sign-in page returns to it.
+    expect(auth.signIn).toHaveBeenCalledExactlyOnceWith(undefined, { keepInHistory: true });
     expect(auth.signOut).not.toHaveBeenCalled();
     expect(dispatchSpy).not.toHaveBeenCalledWith(enterRoomCommand.action({ displayName: 'Test' }));
   });
@@ -675,11 +634,11 @@ describe('LobbyView access denied', () => {
 
     await user.click(screen.getByRole('button', { name: 'dashboard-sign-in' }));
 
-    expect(auth.signIn).toHaveBeenCalledExactlyOnceWith();
+    expect(auth.signIn).toHaveBeenCalledExactlyOnceWith(undefined, { keepInHistory: true });
     expect(startRoom).not.toHaveBeenCalled();
   });
 
-  it('lets a logged in user who is not invited switch the account when the meeting does not allow guests', async () => {
+  it('lets a logged in user who is not invited sign out when the meeting does not allow guests', async () => {
     mocks.roomEventInfo = { error: { status: 403 } };
     const { store } = setupStore('authorized');
     const user = userEvent.setup({ delay: null });
@@ -689,10 +648,9 @@ describe('LobbyView access denied', () => {
     expect(screen.getByText('lobby-signed-in-as')).toBeInTheDocument();
     expect(screen.queryByPlaceholderText('lobby-name-placeholder')).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: 'lobby-switch-account' }));
+    await user.click(screen.getByRole('button', { name: 'lobby-sign-out' }));
 
-    expect(auth.signOut).toHaveBeenCalledOnce();
-    expect(sessionStorage.getItem(SWITCH_ACCOUNT_STORAGE_KEY)).toBe('true');
+    expect(auth.signOut).toHaveBeenCalledExactlyOnceWith(window.location.href);
     expect(startRoom).not.toHaveBeenCalled();
   });
 

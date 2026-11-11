@@ -69,3 +69,65 @@ describe('AuthAdapter signOut', () => {
     expect(localStorage.getItem('id_token')).toBeNull();
   });
 });
+
+describe('AuthAdapter startOidcSignIn', () => {
+  const loginUrl = new URL('https://authority.example/auth?client_id=client-id');
+
+  const setup = () => {
+    const navigation = { assign: vi.fn(), replace: vi.fn() };
+    vi.stubGlobal('location', { ...window.location, ...navigation });
+    const adapter = AuthAdapter.getInstance(configuration);
+    vi.spyOn(adapter, 'getLoginUrl').mockResolvedValue(loginUrl);
+    return { adapter, navigation };
+  };
+
+  const restoreFromBackForwardCache = () => {
+    const event = new Event('pageshow') as PageTransitionEvent;
+    Object.defineProperty(event, 'persisted', { value: true });
+    window.dispatchEvent(event);
+  };
+
+  afterEach(() => {
+    // Releases the in-progress guard of the shared adapter instance for the next test
+    restoreFromBackForwardCache();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('replaces the current page in the history by default', async () => {
+    const { adapter, navigation } = setup();
+
+    await adapter.startOidcSignIn();
+
+    expect(navigation.replace).toHaveBeenCalledExactlyOnceWith(loginUrl);
+    expect(navigation.assign).not.toHaveBeenCalled();
+  });
+
+  it('keeps the current page in the history when requested', async () => {
+    const { adapter, navigation } = setup();
+
+    await adapter.startOidcSignIn({ keepInHistory: true });
+
+    expect(navigation.assign).toHaveBeenCalledExactlyOnceWith(loginUrl);
+    expect(navigation.replace).not.toHaveBeenCalled();
+  });
+
+  it('ignores another sign-in while one is in progress', async () => {
+    const { adapter, navigation } = setup();
+
+    await adapter.startOidcSignIn({ keepInHistory: true });
+    await adapter.startOidcSignIn({ keepInHistory: true });
+
+    expect(navigation.assign).toHaveBeenCalledOnce();
+  });
+
+  it('allows signing in again after going back to a page restored from the back/forward cache', async () => {
+    const { adapter, navigation } = setup();
+
+    await adapter.startOidcSignIn({ keepInHistory: true });
+    restoreFromBackForwardCache();
+    await adapter.startOidcSignIn({ keepInHistory: true });
+
+    expect(navigation.assign).toHaveBeenCalledTimes(2);
+  });
+});

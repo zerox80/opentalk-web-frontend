@@ -8,17 +8,17 @@ import LobbyAccessDeniedLayout from './LobbyAccessDeniedLayout';
 
 interface LobbyAccessDeniedNotInvitedProps {
   displayName?: string;
-  onSwitchAccount: () => void;
+  onSignOut: () => void;
 }
 
-const LobbyAccessDeniedNotInvited = ({ displayName, onSwitchAccount }: LobbyAccessDeniedNotInvitedProps) => {
+const LobbyAccessDeniedNotInvited = ({ displayName, onSignOut }: LobbyAccessDeniedNotInvitedProps) => {
   const { t } = useTranslation();
 
   return (
     <LobbyAccessDeniedLayout heading={t('lobby-no-access-heading')} subtext={t('lobby-no-access-subtext')}>
       {displayName && <Typography variant="body2">{t('lobby-signed-in-as', { name: displayName })}</Typography>}
-      <Button variant="outlined" color="secondary" onClick={onSwitchAccount}>
-        {t('lobby-switch-account')}
+      <Button variant="outlined" color="secondary" onClick={onSignOut}>
+        {t('lobby-sign-out')}
       </Button>
     </LobbyAccessDeniedLayout>
   );

@@ -24,7 +24,7 @@ describe('LobbyAccessDeniedSignIn', () => {
     expect(screen.getByRole('heading', { name: 'lobby-sign-in-required-heading' })).toBeInTheDocument();
     expect(screen.getByText('lobby-sign-in-required-subtext')).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'lobby-no-access-heading' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'lobby-switch-account' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'lobby-sign-out' })).not.toBeInTheDocument();
     expect(screen.queryByText('lobby-signed-in-as')).not.toBeInTheDocument();
   });
 

@@ -20,6 +20,10 @@ export interface AuthenticationProviderUrls {
   [key: string]: string | Record<string, string>;
 }
 
+export interface SignInOptions {
+  keepInHistory?: boolean;
+}
+
 /*  This class serves as an adapter for handling authentication.
 	This class uses Singleton patern for initialization and should be initilized with
 	getInstance method/
@@ -32,6 +36,12 @@ export class AuthAdapter {
 
   private constructor(configuration: AuthAdapterConfiguration) {
     this._configuration = configuration;
+
+    window.addEventListener('pageshow', (event) => {
+      if (event.persisted) {
+        this._signInInProgress = false;
+      }
+    });
   }
 
   public static getInstance(configuration: AuthAdapterConfiguration): AuthAdapter {
@@ -97,7 +107,7 @@ export class AuthAdapter {
   /**
    * Redirect user to sign in provider
    */
-  public async startOidcSignIn() {
+  public async startOidcSignIn({ keepInHistory = false }: SignInOptions = {}) {
     // Guard against concurrent redirects (e.g. React StrictMode double-invocation): a second call
     // would generate and store a new PKCE verifier/state, overwriting the ones tied to the URL we
     // navigate to, which makes the callback state check fail and produces a login redirect loop.
@@ -107,7 +117,11 @@ export class AuthAdapter {
     this._signInInProgress = true;
     try {
       const loginUrl = await this.getLoginUrl();
-      window.location.replace(loginUrl);
+      if (keepInHistory) {
+        window.location.assign(loginUrl);
+      } else {
+        window.location.replace(loginUrl);
+      }
     } catch (error) {
       this._signInInProgress = false;
       throw error;

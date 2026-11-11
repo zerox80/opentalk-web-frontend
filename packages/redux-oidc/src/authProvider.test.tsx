@@ -153,6 +153,9 @@ describe('AuthProvider', () => {
       type: 'auth/saveLocationRedirect',
       payload: '/dashboard',
     });
+    expect(adapter.startOidcSignIn).toHaveBeenLastCalledWith(undefined);
+    await context.signIn('/room/room-id', { keepInHistory: true });
+    expect(adapter.startOidcSignIn).toHaveBeenLastCalledWith({ keepInHistory: true });
     context.signOut('/bye');
     dispatch(saveLocationRedirect('/saved'));
     expect(adapter.signOut).toHaveBeenCalledWith('/bye');

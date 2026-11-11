@@ -8,13 +8,13 @@ import { configureStore, renderWithProviders } from '../../../utils/testUtils';
 import LobbyAccessDeniedNotInvited from './LobbyAccessDeniedNotInvited';
 
 const setup = (displayName?: string) => {
-  const onSwitchAccount = vi.fn();
+  const onSignOut = vi.fn();
   const { store } = configureStore();
-  renderWithProviders(<LobbyAccessDeniedNotInvited displayName={displayName} onSwitchAccount={onSwitchAccount} />, {
+  renderWithProviders(<LobbyAccessDeniedNotInvited displayName={displayName} onSignOut={onSignOut} />, {
     store,
     provider: { mui: true, router: true },
   });
-  return { onSwitchAccount, user: userEvent.setup({ delay: null }) };
+  return { onSignOut, user: userEvent.setup({ delay: null }) };
 };
 
 describe('LobbyAccessDeniedNotInvited', () => {
@@ -34,11 +34,11 @@ describe('LobbyAccessDeniedNotInvited', () => {
     expect(screen.queryByText('lobby-signed-in-as')).not.toBeInTheDocument();
   });
 
-  it('calls onSwitchAccount on switch account', async () => {
-    const { onSwitchAccount, user } = setup('Alice');
+  it('calls onSignOut on sign out', async () => {
+    const { onSignOut, user } = setup('Alice');
 
-    await user.click(screen.getByRole('button', { name: 'lobby-switch-account' }));
+    await user.click(screen.getByRole('button', { name: 'lobby-sign-out' }));
 
-    expect(onSwitchAccount).toHaveBeenCalledOnce();
+    expect(onSignOut).toHaveBeenCalledOnce();
   });
 });
