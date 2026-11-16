@@ -5,6 +5,26 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.10.3] - 2026-11-16
+
+[2.10.3]: https://git.opentalk.dev/opentalk/frontend/web/web-app/-/compare/v2.10.2...v2.10.3
+
+### 🚀 New features
+
+- (lobby) Provide account switch & login buttons ([!3757](https://git.opentalk.dev/opentalk/frontend/web/web-app/-/merge_requests/3757), [#3622](https://git.opentalk.dev/opentalk/frontend/web/web-app/-/issues/3622))
+- (lobby) Replace account switch with sign out ([!3757](https://git.opentalk.dev/opentalk/frontend/web/web-app/-/merge_requests/3757), [#3624](https://git.opentalk.dev/opentalk/frontend/web/web-app/-/issues/3624))
+
+### 🐛 Bug fixes
+
+- (training-participation) Show presence confirmation dialog in fullscreen ([!3754](https://git.opentalk.dev/opentalk/frontend/web/web-app/-/merge_requests/3754), [#3631](https://git.opentalk.dev/opentalk/frontend/web/web-app/-/issues/3631))
+- (grid-view) Preserve live sorting & order across layouts ([!3768](https://git.opentalk.dev/opentalk/frontend/web/web-app/-/merge_requests/3768), [#3640](https://git.opentalk.dev/opentalk/frontend/web/web-app/-/issues/3640))
+- (speaker-view) Show participants before media initialization ([!3776](https://git.opentalk.dev/opentalk/frontend/web/web-app/-/merge_requests/3776), [#3646](https://git.opentalk.dev/opentalk/frontend/web/web-app/-/issues/3646))
+- (speaker-view) Remove departed participants without LiveKit delay ([!3776](https://git.opentalk.dev/opentalk/frontend/web/web-app/-/merge_requests/3776), [#3646](https://git.opentalk.dev/opentalk/frontend/web/web-app/-/issues/3646))
+
+### 📦 Dependencies
+
+- (deps) Update i18next-http-backend ([!3754](https://git.opentalk.dev/opentalk/frontend/web/web-app/-/merge_requests/3754))
+
 ## [2.10.2] - 2026-10-23
 
 [2.10.2]: https://git.opentalk.dev/opentalk/frontend/web/web-app/-/compare/v2.10.1...v2.10.2
