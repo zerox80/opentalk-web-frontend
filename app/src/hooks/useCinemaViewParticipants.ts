@@ -7,7 +7,7 @@ import { useMemo } from 'react';
 
 import { selectAllOnlineParticipants } from '../store/slices/participantsSlice';
 import { selectCinemaViewOrder } from '../store/slices/uiSlice';
-import { Participant } from '../types';
+import { ConnectionIdentifier, Participant } from '../types';
 import { constructConnectionIdentifier } from '../utils/constructConnectionIdentifier';
 import { sortCinemaViewParticipants } from '../utils/sortCinemaViewParticipants';
 import { useCurrentSpeaker } from './useCurrentSpeaker';
@@ -41,9 +41,22 @@ export function useCinemaViewParticipants(): {
       RoomEvent.ActiveSpeakersChanged,
     ],
   });
-  const { currentSpeakerId, sustainedActivity } = useCurrentSpeaker();
-
   const onlineParticipants = useAppSelector(selectAllOnlineParticipants);
+  const participantsByConnection = useMemo(
+    () =>
+      new Map(
+        onlineParticipants.flatMap((participant) =>
+          participant.connections.map((connectionId): [ConnectionIdentifier, Participant] => [
+            constructConnectionIdentifier(participant.id, connectionId),
+            { ...participant, connections: [connectionId] },
+          ])
+        )
+      ),
+    [onlineParticipants]
+  );
+  const participantIds = useMemo(() => new Set(participantsByConnection.keys()), [participantsByConnection]);
+  const { currentSpeakerId, sustainedActivity } = useCurrentSpeaker(remoteParticipants, participantIds);
+
   const remoteParticipantsMap = useMemo(
     () => new Map(remoteParticipants.map((rp) => [rp.identity, rp])),
     [remoteParticipants]
@@ -52,24 +65,20 @@ export function useCinemaViewParticipants(): {
   const viewOrder = useAppSelector(selectCinemaViewOrder);
 
   const cinemaViewParticipants = useMemo(() => {
-    const mergedParticipants = onlineParticipants.flatMap((op) => {
-      return op.connections.map((connectionId) => {
-        const combinedId = constructConnectionIdentifier(op.id, connectionId);
-        const remoteParticipant = remoteParticipantsMap.get(combinedId);
+    const mergedParticipants = Array.from(participantsByConnection, ([connectionIdentifier, participant]) => {
+      const remoteParticipant = remoteParticipantsMap.get(connectionIdentifier);
 
-        return {
-          ...op,
-          connections: [connectionId],
-          audioLevel: remoteParticipant?.audioLevel ?? 0,
-          isCameraEnabled: remoteParticipant?.isCameraEnabled ?? false,
-          isSpeaking: remoteParticipant?.isSpeaking ?? false,
-          lastSpokeAt: sustainedActivity.get(combinedId),
-        };
-      });
+      return {
+        ...participant,
+        audioLevel: remoteParticipant?.audioLevel ?? 0,
+        isCameraEnabled: remoteParticipant?.isCameraEnabled ?? false,
+        isSpeaking: remoteParticipant?.isSpeaking ?? false,
+        lastSpokeAt: sustainedActivity.get(connectionIdentifier),
+      };
     });
 
     return sortCinemaViewParticipants(mergedParticipants, viewOrder);
-  }, [onlineParticipants, remoteParticipantsMap, viewOrder, sustainedActivity]);
+  }, [participantsByConnection, remoteParticipantsMap, viewOrder, sustainedActivity]);
 
   return { cinemaViewParticipants, remoteParticipantsMap, currentSpeakerId };
 }

@@ -2,25 +2,29 @@
 //
 // SPDX-License-Identifier: EUPL-1.2
 import { act } from '@testing-library/react';
+import { Participant as LivekitParticipant } from 'livekit-client';
 import { range } from 'lodash';
 
 import { CinemaViewSortOrder } from '../store/slices/common';
+import { leave } from '../store/slices/participantsSlice';
 import { initialState as initialUiState, setPaginationPage, updatedCinemaViewSortOrder } from '../store/slices/uiSlice';
-import { ParticipationKind, Role } from '../types';
+import { ConnectionId, ConnectionIdentifier, ParticipationKind, Role, Timestamp } from '../types';
 import { shuffleArrayItems } from '../utils/arrayUtils';
-import { mockedParticipant, mockStore, renderHookWithProviders } from '../utils/testUtils';
+import { constructConnectionIdentifier } from '../utils/constructConnectionIdentifier';
+import { mockedLivekitParticipant, mockedParticipant, mockStore, renderHookWithProviders } from '../utils/testUtils';
 import { CinemaViewParticipant, useCinemaViewParticipants } from './useCinemaViewParticipants';
 import { useCinemaViewParticipantsOrdering } from './useCinemaViewParticipantsOrdering';
 import { DEFAULT_THRESHOLD_MS } from './useThresholdSpeaker';
 
 const mockUseRemoteParticipants = vi.fn();
-const mockUseSortedParticipants = vi.fn<() => Array<{ identity: string; lastSpokeAt?: Date }>>(() => []);
+type SortedParticipant = Pick<LivekitParticipant, 'identity' | 'lastSpokeAt'>;
+const mockUseSortedParticipants = vi.fn<(participants: SortedParticipant[]) => SortedParticipant[]>(() => []);
 vi.mock('@livekit/components-react', async (importOriginal) => {
   const actual = (await importOriginal()) as typeof import('@livekit/components-react');
 
   return {
     ...actual,
-    useSortedParticipants: () => mockUseSortedParticipants(),
+    useSortedParticipants: (participants: LivekitParticipant[]) => mockUseSortedParticipants(participants),
     useRemoteParticipants: () => mockUseRemoteParticipants(),
   };
 });
@@ -70,6 +74,118 @@ const mockedRemoteParticipants = (
 };
 
 describe('useCinemaViewParticipants hook', () => {
+  describe('shared controller membership', () => {
+    const remoteParticipants = [mockedLivekitParticipant(0), mockedLivekitParticipant(1)];
+    const leaveRoom = (index: number) =>
+      leave({
+        id: mockedParticipant(index).id,
+        connection: mockedParticipant(index).connections[0],
+        timestamp: new Date().toISOString() as Timestamp,
+      });
+
+    beforeEach(() => {
+      mockUseRemoteParticipants.mockReturnValue(remoteParticipants);
+      mockUseSortedParticipants.mockImplementation((participants) => participants);
+    });
+
+    afterEach(() => {
+      mockUseSortedParticipants.mockReset();
+      mockUseSortedParticipants.mockReturnValue([]);
+    });
+
+    it('removes a departed connection from both the participants and the current speaker before LiveKit disconnects', () => {
+      const { store } = mockStore(2);
+      const { result } = renderHookWithProviders(() => useCinemaViewParticipants(), { store });
+      expect(result.current.currentSpeakerId).toBe(remoteParticipants[0].identity);
+
+      act(() => {
+        store.dispatch(leaveRoom(0));
+      });
+
+      expect(result.current.cinemaViewParticipants.map(({ id }) => id)).toEqual([mockedParticipant(1).id]);
+      expect(result.current.currentSpeakerId).toBe(remoteParticipants[1].identity);
+      expect(result.current.remoteParticipantsMap.has(remoteParticipants[0].identity)).toBe(true);
+    });
+
+    it('clears the current speaker when the last controller participant leaves', () => {
+      const { store } = mockStore(1);
+      const { result } = renderHookWithProviders(() => useCinemaViewParticipants(), { store });
+      expect(result.current.currentSpeakerId).toBe(remoteParticipants[0].identity);
+
+      act(() => {
+        store.dispatch(leaveRoom(0));
+      });
+
+      expect(result.current.cinemaViewParticipants).toEqual([]);
+      expect(result.current.currentSpeakerId).toBeUndefined();
+    });
+
+    it('keeps another connection of the same participant when the speaking connection leaves', () => {
+      const participant = mockedParticipant(0);
+      const secondConnection = 'second-connection' as ConnectionId;
+      const secondIdentity = constructConnectionIdentifier(participant.id, secondConnection);
+      const { store } = mockStore(0, {
+        store: {
+          initialState: {
+            participants: {
+              ids: [participant.id],
+              entities: {
+                [participant.id]: { ...participant, connections: [...participant.connections, secondConnection] },
+              },
+            },
+          },
+        },
+      });
+      mockUseRemoteParticipants.mockReturnValue([
+        remoteParticipants[0],
+        new LivekitParticipant('second-session', secondIdentity),
+      ]);
+      const { result } = renderHookWithProviders(() => useCinemaViewParticipants(), { store });
+      expect(result.current.cinemaViewParticipants).toHaveLength(2);
+      expect(result.current.currentSpeakerId).toBe(remoteParticipants[0].identity);
+
+      act(() => {
+        store.dispatch(leaveRoom(0));
+      });
+
+      expect(result.current.cinemaViewParticipants).toEqual([
+        expect.objectContaining({ id: participant.id, connections: [secondConnection] }),
+      ]);
+      expect(result.current.currentSpeakerId).toBe(secondIdentity);
+    });
+
+    it('switches immediately from a pinned participant when its controller connection leaves', () => {
+      const { store } = mockStore(2, {
+        store: {
+          initialState: {
+            ui: { pinnedConnectionIdentifier: remoteParticipants[1].identity as ConnectionIdentifier },
+          },
+        },
+      });
+      const { result } = renderHookWithProviders(() => useCinemaViewParticipants(), { store });
+      expect(result.current.currentSpeakerId).toBe(remoteParticipants[1].identity);
+
+      act(() => {
+        store.dispatch(leaveRoom(1));
+      });
+
+      expect(result.current.currentSpeakerId).toBe(remoteParticipants[0].identity);
+    });
+
+    it('keeps controller participants available before LiveKit media initialization', () => {
+      mockUseRemoteParticipants.mockReturnValue([]);
+      const { store } = mockStore(2);
+      const { result } = renderHookWithProviders(() => useCinemaViewParticipants(), { store });
+
+      expect(result.current.cinemaViewParticipants.map(({ id }) => id)).toEqual([
+        mockedParticipant(0).id,
+        mockedParticipant(1).id,
+      ]);
+      expect(result.current.currentSpeakerId).toBeUndefined();
+      expect(result.current.remoteParticipantsMap.size).toBe(0);
+    });
+  });
+
   describe('sort order: join time', () => {
     mockUseRemoteParticipants.mockImplementation(() => mockedRemoteParticipants(10));
     const { store } = mockStore(10, {
