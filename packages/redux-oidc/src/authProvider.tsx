@@ -1,7 +1,7 @@
 import { FC, PropsWithChildren, useCallback, useEffect, useState } from 'react';
 import { useSelector } from 'react-redux';
 
-import { AuthAdapter, AuthAdapterConfiguration, AuthenticationProviderUrls } from './authAdapter';
+import { AuthAdapter, AuthAdapterConfiguration, AuthenticationProviderUrls, SignInOptions } from './authAdapter';
 import { AuthContext } from './authContext';
 import { getNewToken, getSavedLocation, saveLocationRedirect } from './store';
 import {
@@ -31,9 +31,9 @@ const AuthProvider: FC<PropsWithChildren<AuthProviderValues>> = ({ children, con
 
   // default is window.location.href
   const signIn = useCallback(
-    async (redirectUrl?: string): Promise<void> => {
+    async (redirectUrl?: string, options?: SignInOptions): Promise<void> => {
       dispatch(saveLocationRedirect(redirectUrl || window.location.pathname + window.location.search));
-      return authAdapter.startOidcSignIn();
+      return authAdapter.startOidcSignIn(options);
     },
     [authAdapter, dispatch]
   );
