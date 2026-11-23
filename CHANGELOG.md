@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.10.4] - 2026-11-23
+
+[2.10.4]: https://git.opentalk.dev/opentalk/frontend/web/web-app/-/compare/v2.10.3...v2.10.4
+
+### ⚙ Miscellaneous
+
+- (just) Add release tagging and gitlab release creation ([!3802](https://git.opentalk.dev/opentalk/frontend/web/web-app/-/merge_requests/3802))
+
+### Security
+
+- Update nginx image to address the following vulnerabilities: CVE-2026-113425, CVE-2026-118899, CVE-2026-120967, CVE-2026-120993, CVE-2026-121810, CVE-2026-123007, CVE-2026-123633, CVE-2026-123634, CVE-2026-123640, and CVE-2026-125283.
+
 ## [2.10.3] - 2026-11-16
 
 [2.10.3]: https://git.opentalk.dev/opentalk/frontend/web/web-app/-/compare/v2.10.2...v2.10.3
