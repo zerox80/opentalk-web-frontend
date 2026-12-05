@@ -7,7 +7,8 @@
 #
 #   podman build -f ci/Dockerfile.source -t opentalk-web-frontend .
 
-FROM docker.io/library/node:24.20.0-alpine AS build
+# the JavaScript is the same on every platform: build it once, on the platform of the builder
+FROM --platform=$BUILDPLATFORM docker.io/library/node:24.20.0-alpine AS build
 
 # the build names the version after the git commit
 RUN apk add --no-cache git jq
