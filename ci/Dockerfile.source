@@ -1,0 +1,55 @@
+# SPDX-FileCopyrightText: OpenTalk GmbH <mail@opentalk.eu>
+#
+# SPDX-License-Identifier: EUPL-1.2
+
+# Builds the web frontend from source, for deployments that run their own changes, e.g. the
+# OpenCloud integration. ci/Dockerfile packages the dist folder that CI built instead.
+#
+#   podman build -f ci/Dockerfile.source -t opentalk-web-frontend .
+
+FROM docker.io/library/node:24.20.0-alpine AS build
+
+# the build names the version after the git commit
+RUN apk add --no-cache git jq
+WORKDIR /src
+COPY . .
+RUN corepack enable \
+  && corepack prepare "$(jq -r '.packageManager' package.json)" --activate \
+  && pnpm install --frozen-lockfile \
+  && pnpm build \
+  && echo "v$(jq -r '.version' ./app/package.json)" > ./dist/FRONTEND_VERSION \
+  && find ./dist -name '*.map' -delete
+
+FROM docker.io/nginxinc/nginx-unprivileged:alpine-slim
+
+USER root
+RUN apk --no-cache update && apk --no-cache upgrade
+
+COPY --from=build /src/dist /usr/share/nginx/html
+
+ENV CONTROLLER_HOST=localhost:8000
+ENV INSECURE=false
+ENV OIDC_ISSUER=localhost:8080
+ENV OIDC_CLIENT_ID=Frontend
+ENV USERID=1000
+ENV BASE_URL=""
+ENV GROUPID=1000
+ENV PORT=80
+
+EXPOSE $PORT
+
+COPY ./ci/entrypoint.sh /docker-entrypoint.d/40-configure-app.sh
+RUN chmod +x /docker-entrypoint.d/40-configure-app.sh
+COPY ./ci/nginx-default.conf.template /etc/nginx/templates/default.conf.template
+COPY ./ci/nginx.conf /etc/nginx/
+
+RUN chown -R nobody:nobody /usr/share/nginx/html && \
+        chmod -R 777 /usr/share/nginx/html && \
+        chown -R nobody:nobody /var/cache/nginx && \
+        chown -R nobody:nobody /var/log/nginx && \
+        chown -R nobody:nobody /etc/nginx && \
+        chmod -Rf 777 /etc/nginx
+
+USER $USERID:$GROUPID
+
+CMD ["nginx", "-g", "daemon off;"]

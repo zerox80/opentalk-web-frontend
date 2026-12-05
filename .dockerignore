@@ -1,0 +1,8 @@
+# SPDX-FileCopyrightText: OpenTalk GmbH <mail@opentalk.eu>
+#
+# SPDX-License-Identifier: EUPL-1.2
+
+# local dependencies; ci/Dockerfile.source installs its own
+node_modules
+**/node_modules
+.pnpm-store

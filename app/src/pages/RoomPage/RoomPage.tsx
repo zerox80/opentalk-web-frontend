@@ -1,13 +1,14 @@
 // SPDX-FileCopyrightText: OpenTalk GmbH <mail@opentalk.eu>
 //
 // SPDX-License-Identifier: EUPL-1.2
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 
 import LobbyView from '../../components/LobbyView';
 import { useAppSelector } from '../../hooks';
 import log from '../../logger';
 import { ConnectionState } from '../../modules/WebRTC/ConferenceRoom';
 import { selectHasJoinedConference, selectRoomConnectionState } from '../../store/slices/roomSlice';
+import { notifyEmbedderOfLeaving } from '../../utils/embedding';
 import RoomLoadingView from './fragments/RoomLoadingView';
 
 const MeetingView = React.lazy(() => import('../../components/MeetingView'));
@@ -17,6 +18,16 @@ const RoomPage = () => {
   const hasJoinedConference = useAppSelector(selectHasJoinedConference);
 
   log.debug('connection: ', connectionState);
+
+  // hanging up brings the user back to the lobby of the room; an embedding app may close it instead
+  const previousConnectionState = useRef(connectionState);
+  useEffect(() => {
+    const wasInMeeting = [ConnectionState.Online, ConnectionState.Leaving].includes(previousConnectionState.current);
+    previousConnectionState.current = connectionState;
+    if (wasInMeeting && connectionState === ConnectionState.Left) {
+      notifyEmbedderOfLeaving();
+    }
+  }, [connectionState]);
 
   switch (connectionState) {
     // Regular state machine flow

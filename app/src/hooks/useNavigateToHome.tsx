@@ -7,6 +7,7 @@ import { useNavigate } from 'react-router-dom';
 import { ConnectionState } from '../modules/WebRTC/ConferenceRoom';
 import { hangUp } from '../store/commonActions';
 import { roomReset, selectRoomConnectionState } from '../store/slices/roomSlice';
+import { notifyEmbedderOfLeaving } from '../utils/embedding';
 import { useAppDispatch, useAppSelector } from './useCustomRedux';
 
 /**
@@ -24,6 +25,7 @@ const useNavigateToHome = () => {
       dispatch(hangUp());
     }
     dispatch(roomReset());
+    notifyEmbedderOfLeaving();
     navigate('/dashboard');
   }, [dispatch, navigate, roomConnectionState]);
 

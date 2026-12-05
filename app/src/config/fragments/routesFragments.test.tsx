@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 import { logout, SessionStatus } from '@opentalk/redux-oidc';
 import { act, screen } from '@testing-library/react';
-import { Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 
 import { useAuthActions } from '../../hooks/useAuthActions';
 import { configureStore, renderWithProviders } from '../../utils/testUtils';
@@ -71,6 +71,36 @@ describe('ProtectedRoute auth actions', () => {
 
     expect(signIn).not.toHaveBeenCalled();
     expect(screen.queryByText('Protected content')).not.toBeInTheDocument();
+  });
+
+  it('signs anonymous users in on guest-enabled routes opened with sign_in=auto', () => {
+    const { store } = configureStore({ initialState: { auth: { state: SessionStatus.ANONYMOUS } } });
+    renderWithProviders(
+      <MemoryRouter initialEntries={['/room/1?sign_in=auto']}>
+        <ProtectedRoute allowGuests>
+          <div>Protected content</div>
+        </ProtectedRoute>
+      </MemoryRouter>,
+      { store }
+    );
+
+    expect(signIn).toHaveBeenCalledExactlyOnceWith();
+    expect(screen.queryByText('Protected content')).not.toBeInTheDocument();
+  });
+
+  it('renders guest-enabled routes opened with sign_in=auto for authenticated users', () => {
+    const { store } = configureStore({ initialState: { auth: { state: SessionStatus.AUTHORIZED } } });
+    renderWithProviders(
+      <MemoryRouter initialEntries={['/room/1?sign_in=auto']}>
+        <ProtectedRoute allowGuests>
+          <div>Protected content</div>
+        </ProtectedRoute>
+      </MemoryRouter>,
+      { store }
+    );
+
+    expect(screen.getByText('Protected content')).toBeInTheDocument();
+    expect(signIn).not.toHaveBeenCalled();
   });
 
   it('renders the outlet when no explicit children are passed', () => {

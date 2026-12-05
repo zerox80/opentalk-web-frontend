@@ -8,8 +8,11 @@ import { Mock } from 'vitest';
 
 import { ConnectionState } from '../modules/WebRTC/ConferenceRoom';
 import { roomReset } from '../store/slices/roomSlice';
+import { notifyEmbedderOfLeaving } from '../utils/embedding';
 import { configureStore } from '../utils/testUtils';
 import useNavigateToHome from './useNavigateToHome';
+
+vi.mock('../utils/embedding', () => ({ notifyEmbedderOfLeaving: vi.fn() }));
 
 vi.mock('react-router-dom', async (importOriginal) => ({
   ...(await importOriginal()),
@@ -94,5 +97,11 @@ describe('useNavigateToHome', () => {
     expect(dispatchSpy).toHaveBeenCalledTimes(1);
     expect(dispatchSpy).toHaveBeenCalledExactlyOnceWith(roomReset());
     expect(mockNavigate).toHaveBeenCalledExactlyOnceWith('/dashboard');
+  });
+
+  it('tells an embedding app that the user left', () => {
+    setup(ConnectionState.Online);
+
+    expect(notifyEmbedderOfLeaving).toHaveBeenCalledTimes(1);
   });
 });

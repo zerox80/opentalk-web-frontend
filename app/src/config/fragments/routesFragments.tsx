@@ -4,7 +4,7 @@
 import { AuthCallbackComponent, selectAuthIsPending, selectIsAuthenticated } from '@opentalk/redux-oidc';
 import { PropsWithChildren, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Outlet, To, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { Outlet, To, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import Error from '../../components/Error';
 import { useAppDispatch, useAppSelector } from '../../hooks';
@@ -38,11 +38,20 @@ export const Redirect = ({ to }: { to: To }) => {
   return null;
 };
 
+/**
+ * Query parameter of guest-enabled routes. With `sign_in=auto`, they sign in like protected routes
+ * instead of offering the guest lobby: apps that embed a meeting for a user who is already signed in
+ * at the same identity provider (e.g. OpenCloud) get that user into the meeting without a click.
+ */
+const SIGN_IN_PARAM = 'sign_in';
+
 export const ProtectedRoute = ({ children, allowGuests = false }: ProtectedRouteProps) => {
   const { signIn, isAuthAvailable } = useAuthActions();
   const isAuthenticated = useAppSelector(selectIsAuthenticated);
   const isAuthPending = useAppSelector(selectAuthIsPending);
-  const shouldSignIn = !isAuthPending && !isAuthenticated && !allowGuests;
+  const [searchParams] = useSearchParams();
+  const guestsAllowed = allowGuests && searchParams.get(SIGN_IN_PARAM) !== 'auto';
+  const shouldSignIn = !isAuthPending && !isAuthenticated && !guestsAllowed;
 
   // Trigger sign-in from an effect rather than during render, so the redirect side effect is not
   // invoked twice under React StrictMode (which would race two PKCE/state pairs and loop the login).
@@ -56,7 +65,7 @@ export const ProtectedRoute = ({ children, allowGuests = false }: ProtectedRoute
     return null;
   }
 
-  if (!isAuthenticated && !allowGuests) {
+  if (!isAuthenticated && !guestsAllowed) {
     return null;
   }
 
