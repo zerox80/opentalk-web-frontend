@@ -12,6 +12,7 @@ import { sendChatMessage } from '../../api/types/outgoing/chat';
 import { lowerHand, raiseHand } from '../../api/types/outgoing/raiseHands';
 import i18n from '../../i18n';
 import { MeetingNotesAccess, Participant, ParticipantId, ParticipationKind, Role, WaitingState } from '../../types';
+import { embedderLanguage } from '../../utils/embedding';
 import { initSentryReportWithUser } from '../../utils/glitchtipUtils';
 import { changeMedia, joinSuccess, setScreenShareEnabled, startRoom } from '../commonActions';
 import type { StartAppListening } from '../listenerMiddleware';
@@ -214,9 +215,11 @@ const startLanguageListener = (startAppListening: StartAppListening) =>
     matcher: restApi.endpoints.getMe.matchFulfilled,
     effect: (action) => {
       const payload = action.payload as { language?: string };
+      // the language of an embedding app (e.g. OpenCloud) wins over the one of the OpenTalk profile
+      const language = embedderLanguage() ?? payload?.language;
 
-      if (payload?.language) {
-        i18n.changeLanguage(payload.language);
+      if (language) {
+        i18n.changeLanguage(language);
       }
     },
   });

@@ -8,9 +8,13 @@ import LanguageDetector from 'i18next-browser-languagedetector';
 import HttpApi from 'i18next-http-backend';
 import { initReactI18next } from 'react-i18next';
 
+import { embedderLanguage, rememberEmbedderLanguage } from './utils/embedding';
+
 // don't want to use this?
 // have a look at the Quick start guide
 // for passing in lng and translations on init
+
+rememberEmbedderLanguage();
 
 i18n
   .use(HttpApi)
@@ -20,6 +24,8 @@ i18n
   // init i18next
   // for all options read: https://www.i18next.com/overview/configuration-options
   .init({
+    // an app that embeds the frontend (e.g. OpenCloud) sets the language of its user
+    lng: embedderLanguage(),
     fallbackLng: 'en',
     supportedLngs: ['de', 'en'],
     nonExplicitSupportedLngs: true,

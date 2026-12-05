@@ -12,7 +12,10 @@ import { notifyEmbedderOfLeaving } from '../utils/embedding';
 import { configureStore } from '../utils/testUtils';
 import useNavigateToHome from './useNavigateToHome';
 
-vi.mock('../utils/embedding', () => ({ notifyEmbedderOfLeaving: vi.fn() }));
+vi.mock('../utils/embedding', async (importOriginal) => ({
+  ...(await importOriginal()),
+  notifyEmbedderOfLeaving: vi.fn(),
+}));
 
 vi.mock('react-router-dom', async (importOriginal) => ({
   ...(await importOriginal()),

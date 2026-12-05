@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: OpenTalk GmbH <mail@opentalk.eu>
 //
 // SPDX-License-Identifier: EUPL-1.2
-import { LEFT_ROOM_MESSAGE, notifyEmbedderOfLeaving } from './embedding';
+import { LEFT_ROOM_MESSAGE, embedderLanguage, notifyEmbedderOfLeaving, rememberEmbedderLanguage } from './embedding';
 
 describe('notifyEmbedderOfLeaving', () => {
   afterEach(() => {
@@ -23,5 +23,29 @@ describe('notifyEmbedderOfLeaving', () => {
     notifyEmbedderOfLeaving();
 
     expect(postMessage).not.toHaveBeenCalled();
+  });
+});
+
+describe('embedder language', () => {
+  afterEach(() => {
+    sessionStorage.clear();
+    window.history.replaceState(null, '', '/');
+  });
+
+  it('remembers the language of the embedding app for the sign-in redirect', () => {
+    window.history.replaceState(null, '', '/room/1?sign_in=auto&lng=de');
+    rememberEmbedderLanguage();
+
+    window.history.replaceState(null, '', '/auth/callback?code=x');
+    rememberEmbedderLanguage();
+
+    expect(embedderLanguage()).toBe('de');
+  });
+
+  it('has no language when the embedding app asked for none', () => {
+    window.history.replaceState(null, '', '/room/1');
+    rememberEmbedderLanguage();
+
+    expect(embedderLanguage()).toBeUndefined();
   });
 });
