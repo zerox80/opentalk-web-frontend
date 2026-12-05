@@ -24,7 +24,8 @@ const SidebarContainer = styled('aside')(({ theme }) => ({
   flex: 1,
 }));
 const UserSidebarContainer = styled(Stack)(({ theme }) => ({
-  width: '21rem',
+  // wide enough for the toolbar with the arrows beside the microphone and camera buttons
+  width: '22rem',
   padding: theme.spacing(2),
 }));
 

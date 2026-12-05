@@ -8,6 +8,10 @@ import { ArrowDownIcon } from '../../../assets/icons';
 import { useAppSelector } from '../../../hooks';
 import { selectFullscreenActive, selectFullscreenElement } from '../../../store/slices/fullscreen/slice';
 
+// The arrow sits this far beside the button, so the button and the arrow each keep at least 24px to
+// hit (WCAG 2.2, 2.5.8 Target Size).
+const ARROW_OUTSIDE = 10;
+
 interface IButtonProps {
   isActive?: boolean;
   isLobby?: boolean;
@@ -25,9 +29,13 @@ const disabledOverlay = (theme: Theme) =>
     borderRadius: theme.borderRadius.large,
   }) as const;
 
-const ButtonContainer = styled('div')(() => ({
+const ButtonContainer = styled('div', {
+  shouldForwardProp: (prop) => prop !== 'hasArrow',
+})<{ hasArrow?: boolean }>(({ hasArrow }) => ({
   cursor: 'pointer',
   position: 'relative',
+  // room for the arrow that sticks out on the right
+  ...(hasArrow && { marginRight: ARROW_OUTSIDE }),
 }));
 
 // Disabled buttons don't fire pointer events, so the tooltip needs a non-disabled wrapper to listen on
@@ -121,7 +129,7 @@ const ToggleButton = styled(IconButton, {
   border: `solid 0.125em ${theme.palette.background.customPaper.primary}`,
   position: 'absolute',
   bottom: '-0.25em',
-  right: '-0.25em',
+  right: isLobby ? '-0.25em' : -ARROW_OUTSIDE,
   // at least 24px, so the button is large enough to hit (WCAG 2.2, 2.5.8 Target Size)
   minWidth: 24,
   minHeight: 24,
@@ -193,7 +201,7 @@ const ToolbarButton = ({
   );
 
   return (
-    <ButtonContainer>
+    <ButtonContainer hasArrow={hasContext && !contextDisabled && !isLobby}>
       <Tooltip placement="top" title={tooltipTitle} slotProps={{ popper: { container: tooltipContainer } }}>
         <TooltipWrapper>
           <ToolbarIconButton
