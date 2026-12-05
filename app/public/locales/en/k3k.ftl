@@ -95,6 +95,7 @@ videomenu-background-images = Background images
 videomenu-background-no-image = No background image
 videomenu-participant-videos = Participant videos
 localvideo-no-device = no video device found
+localvideo-camera-off = Your camera is off
 remotevideo-no-stream = no video stream
 videoroom-hidden-heading = Video Room
 no-devices-found = No devices found

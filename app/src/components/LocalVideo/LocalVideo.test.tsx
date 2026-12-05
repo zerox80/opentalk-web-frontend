@@ -20,6 +20,7 @@ vi.mock('@livekit/components-react', () => ({
   useMediaDeviceSelect: vi.fn(),
 }));
 vi.mock('../../assets/icons', () => ({
+  CameraOffIcon: () => <svg data-testid="camera-off-icon" />,
   PinIcon: () => <svg data-testid="pin-icon" />,
   WarningIcon: (props: SvgIconProps) => <svg data-testid="warning-icon" {...props} />,
 }));
@@ -55,7 +56,7 @@ describe('LocalVideo', () => {
     });
   });
 
-  it('renders nothing if video and screen share are disabled', () => {
+  it('shows that the camera is off if video and screen share are disabled', () => {
     const { store } = configureStore({
       initialState: {
         user: {
@@ -89,6 +90,8 @@ describe('LocalVideo', () => {
     renderWithProviders(<LocalVideo />, { store, provider: { mui: true } });
     expect(screen.queryByTestId('video-track')).not.toBeInTheDocument();
     expect(screen.queryByTestId('name-tile')).not.toBeInTheDocument();
+    expect(screen.getByTestId('camera-off-icon')).toBeInTheDocument();
+    expect(screen.getByText('localvideo-camera-off')).toBeInTheDocument();
   });
 
   it('renders video and name tile if video is enabled and track is present', () => {

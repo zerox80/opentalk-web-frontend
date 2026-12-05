@@ -4,12 +4,12 @@
 import type { TrackReference } from '@livekit/components-core';
 import { VideoTrack, useTracks } from '@livekit/components-react';
 import { useLocalParticipant } from '@livekit/components-react';
-import { CircularProgress, Grid, Typography, styled } from '@mui/material';
+import { CircularProgress, Grid, Stack, Typography, styled } from '@mui/material';
 import { RoomEvent, Track } from 'livekit-client';
 import { VideoHTMLAttributes } from 'react';
 import { useTranslation } from 'react-i18next';
 
-import { PinIcon, WarningIcon } from '../../assets/icons';
+import { CameraOffIcon, PinIcon, WarningIcon } from '../../assets/icons';
 import { NameTile } from '../../commonComponents';
 import { useAppSelector } from '../../hooks';
 import useMediaDevice from '../../hooks/useMediaDevice';
@@ -43,6 +43,21 @@ const NoVideoText = styled(Typography)(({ theme }) => ({
   color: 'white',
   borderRadius: theme.borderRadius.medium,
   padding: '1ex',
+}));
+
+// shown instead of the own video while the camera is off, so the empty box reads as the camera
+const CameraOff = styled(Stack)(({ theme }) => ({
+  position: 'absolute',
+  inset: 0,
+  alignItems: 'center',
+  justifyContent: 'center',
+  gap: theme.spacing(1),
+  padding: theme.spacing(1),
+  textAlign: 'center',
+  color: 'rgba(255, 255, 255, 0.8)',
+  background: 'rgba(255, 255, 255, 0.04)',
+  border: '1px dashed rgba(255, 255, 255, 0.35)',
+  borderRadius: theme.borderRadius.medium,
 }));
 
 const Video = styled(VideoTrack, {
@@ -148,6 +163,14 @@ const LocalVideo = ({ noRoundedCorners, fullscreenMode, togglePinVideo, isVideoP
         <CircularProgress color="primary" size="2.5rem" />
       )}
       {isLivekitUnavailable && <WarningIcon color="error" fontSize="large" />}
+      {!isCameraEnabled && !isScreenShareEnabled && !isLivekitUnavailable && devices.length > 0 && (
+        <CameraOff>
+          <CameraOffIcon fontSize="large" />
+          <Typography variant="body2" color="inherit">
+            {t('localvideo-camera-off')}
+          </Typography>
+        </CameraOff>
+      )}
       {devices.length === 0 && <NoVideoText>{t('localvideo-no-device')}</NoVideoText>}
     </Container>
   );
