@@ -122,6 +122,9 @@ const ToggleButton = styled(IconButton, {
   position: 'absolute',
   bottom: '-0.25em',
   right: '-0.25em',
+  // at least 24px, so the button is large enough to hit (WCAG 2.2, 2.5.8 Target Size)
+  minWidth: 24,
+  minHeight: 24,
   '&.Mui-focusVisible': {
     outline: theme.palette.focus.outline,
   },
